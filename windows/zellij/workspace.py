@@ -86,9 +86,10 @@ def open_checkout(session, directory, label):
             if canonical(shared.checkout(pane['pane_cwd'])) == canonical(directory):
                 action(session, 'go-to-tab-by-id', str(pane['tab_id']))
                 return
-        # Reuse can succeed from a known pane while another pane is starting.
-        # Creation needs a complete inspection, otherwise it might duplicate it.
-        if any(not p['is_plugin'] and not p['is_floating'] and not p.get('pane_cwd') for p in rows):
+        # A pane that is starting might still report its directory. An exited
+        # pane can stay visible in Zellij indefinitely without one.
+        if any(not p['is_plugin'] and not p['is_floating'] and not p.get('exited')
+               and not p.get('pane_cwd') for p in rows):
             raise RuntimeError('Repository pane directories are not available yet; retry the picker')
         action(session, 'new-tab', '--layout', str(CONFIG / 'layouts/repo.kdl'), '--cwd', directory, '--name', label)
 

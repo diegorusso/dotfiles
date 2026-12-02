@@ -279,6 +279,31 @@ except KeyboardInterrupt:
         self.helper.open_checkout(self.session, str(same_name), 'same basename again')
         self.assertEqual(len(self.tiled()), 9)
 
+    def test_picker_opens_worktree_with_exited_pane(self):
+        client = self.start()
+        self.action('new-pane', '--name', 'exited shell', '--',
+                    self.pwsh, '-NoLogo', '-NoProfile', '-Command', 'exit 0')
+        self.wait(lambda: any(p['title'] == 'exited shell' and p['exited'] and p.get('pane_cwd') is None
+                              for p in self.tiled()))
+
+        client.write(b'\x02R')
+        picker = self.wait(lambda: next((p for p in self.panes() if p['is_floating']), None))
+        self.wait(lambda: 'Repo / worktree>' in self.screen(picker))
+        client.write(b'external\r')
+        self.wait(lambda: len([p for p in self.tiled()
+                              if p.get('pane_cwd') and Path(p['pane_cwd']) == self.external]) == 3)
+        self.assertTrue(any(p['title'] == 'exited shell' and p['exited'] for p in self.tiled()))
+
+    def test_picker_keeps_error_visible(self):
+        self.env['DOTFILES_REPO_ROOT'] = str(self.root / 'missing repos')
+        client = self.start()
+        client.write(b'\x02R')
+        picker = self.wait(lambda: next((p for p in self.panes() if p['is_floating']), None))
+        self.wait(lambda: 'Press Enter to close' in self.screen(picker))
+        self.assertIn('Set DOTFILES_REPO_ROOT', self.screen(picker))
+        client.write(b'\r')
+        self.wait(lambda: not any(p['is_floating'] for p in self.panes()))
+
     def test_ctrl_c_and_save_kill_restore(self):
         self.start()
         self.action('save-session')

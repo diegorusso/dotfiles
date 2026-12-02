@@ -24,4 +24,9 @@ if ($Action -eq 'help') {
 }
 if (-not (Get-Command uv -ErrorAction SilentlyContinue)) { throw 'Install the Windows packages first (uv and Python 3.13 are required).' }
 & uv run --offline --no-project --python 3.13 $helper $Action @Arguments
-if ($LASTEXITCODE -ne 0) { Write-Error "Zellij workspace $Action failed (exit $LASTEXITCODE)." }
+if ($LASTEXITCODE -ne 0) {
+    Write-Error "Zellij workspace $Action failed (exit $LASTEXITCODE)."
+    if ($Action -eq 'pick' -and -not [Console]::IsInputRedirected) {
+        $null = Read-Host 'Press Enter to close'
+    }
+}
