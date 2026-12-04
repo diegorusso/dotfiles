@@ -163,13 +163,10 @@ Machine-specific settings are sourced last from `~/.config/extra.ps1`:
 ```powershell
 # ~/.config/extra.ps1, created and maintained locally
 $env:WORKSPACE_ROOT = Join-Path $HOME 'work'
-$env:GIT_AUTHOR_EMAIL = 'work-address@example.com'
-$env:GIT_COMMITTER_EMAIL = $env:GIT_AUTHOR_EMAIL
 ```
 
-The Git identity overrides apply to processes started from that PowerShell
-session. Verify them with `git var GIT_AUTHOR_IDENT` and
-`git var GIT_COMMITTER_IDENT`. Bootstrap preserves both local override files.
+Bootstrap preserves both local override files. Set commit identities in
+[Git configuration](#git-configuration).
 
 If PowerShell prevents local scripts from running, inspect `Get-ExecutionPolicy
 -List` and use an execution policy permitted by your machine's administrator.
@@ -377,10 +374,6 @@ differ by machine, role, or employer:
 export WORKSPACE_ROOT="$HOME/work"
 alias work='cd "$WORKSPACE_ROOT"'
 
-# Work identity for Git processes started from this shell environment.
-export GIT_AUTHOR_EMAIL='work-address@example.com'
-export GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
-
 # Optional work-only tmux layouts for prefix + P and prefix + S.
 export DOTFILES_TMUX_P_REPO="$HOME/repos/cpython"
 export DOTFILES_TMUX_S_REPO="$HOME/repos/ci-scripts"
@@ -403,29 +396,32 @@ font installed and selected locally.
 
 ## Git configuration
 
-The tracked Git defaults use `Diego Russo <me@diegor.it>` on every machine. On
-a work machine, override the author and committer email from
-`~/.config/extra`:
+The shared `~/.gitconfig` defaults to `Diego Russo <me@diegor.it>`. To set a
+different default on a machine, create `~/.config/git/identity.gitconfig`:
 
-```bash
-export GIT_AUTHOR_EMAIL='work-address@example.com'
-export GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
+```gitconfig
+[user]
+    email = work-address@example.com
 ```
 
-These variables affect Git and other programs only when they inherit that shell
-environment. A GUI application, editor, service, or automation process started
-elsewhere will continue to use the tracked email. They override the effective
-identity used for new commits; they do not change `git config user.email`. Git
-does not parse `~/.config/extra` itself: Bash sources the file and exports the
-variables. Verify the effective values before committing:
+Git reads this optional file on Linux, macOS, and Windows, including when
+launched from an editor or GUI. Bootstrap manages the shared `~/.gitconfig`
+and leaves the machine identity file alone. To set the email for one repository,
+run `git config --local user.email 'your-address@example.com'` in that repository.
+
+When migrating, move the machine default into the identity file and remove
+any `GIT_AUTHOR_NAME`, `GIT_COMMITTER_NAME`, `GIT_AUTHOR_EMAIL`, and
+`GIT_COMMITTER_EMAIL` assignments from `~/.config/extra` or
+`~/.config/extra.ps1`. Those environment variables override Git config.
+Restart the terminal or multiplexer if it still passes along the old variables.
+Check both identities from inside the repository:
 
 ```bash
 git var GIT_AUTHOR_IDENT
 git var GIT_COMMITTER_IDENT
 ```
 
-All compatibility settings live directly in the shared `.gitconfig`; there is
-no generated platform include or separate machine-local Git configuration.
+The compatibility settings live directly in the shared `.gitconfig`.
 The root `.gitignore` is used by this repository and installed as
 `~/.gitignore` for global use. Repository-specific patterns remain in each
 repository's own `.gitignore`.

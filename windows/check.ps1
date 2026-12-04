@@ -42,9 +42,12 @@ try {
         Assert (@($diff | Where-Object { $_ -like '*init.lua*' }).Count -gt 0) 'New Neovim tree was absent from the diff.'
         Assert (-not (Test-Path -LiteralPath $user)) 'Diff preview created the user directory.'
     }
-    [IO.Directory]::CreateDirectory((Join-Path $user '.config')) | Out-Null
+    [IO.Directory]::CreateDirectory((Join-Path $user '.config/git')) | Out-Null
     [IO.Directory]::CreateDirectory((Split-Path -LiteralPath $profileFile)) | Out-Null
     [IO.File]::WriteAllText((Join-Path $user '.gitconfig'), 'original git config')
+    $gitIdentityFile = Join-Path $user '.config/git/identity.gitconfig'
+    $gitIdentity = "[user]`n    email = work@example.test`n"
+    [IO.File]::WriteAllText($gitIdentityFile, $gitIdentity)
     [IO.File]::WriteAllText($profileFile, 'original redirected profile')
     [IO.File]::WriteAllText((Join-Path $user '.config/extra.ps1'), '$env:DOTFILES_TEST_EXTRA = "local"')
     [IO.File]::WriteAllText((Join-Path $user '.config/extra'), 'local bash override')
@@ -54,6 +57,10 @@ try {
     Assert ($backups.Count -eq 1) 'Expected one install backup.'
     $backup = $backups[0].FullName
     Assert ([IO.File]::ReadAllText((Join-Path $user '.gitconfig')) -eq [IO.File]::ReadAllText((Join-Path $repo '.gitconfig'))) 'Git config was not installed.'
+    if (Get-Command git -ErrorAction SilentlyContinue) {
+        $email = git config --file (Join-Path $user '.gitconfig') --includes --get user.email
+        Assert ($LASTEXITCODE -eq 0 -and $email -eq 'work@example.test') 'Machine Git identity did not override the shared default.'
+    }
     Assert (Test-Path -LiteralPath (Join-Path $appData 'nvim/init.lua')) 'Neovim configuration missing.'
     Assert (Test-Path -LiteralPath (Join-Path $user '.psmux.conf')) 'Native multiplexer configuration missing.'
     Assert (Test-Path -LiteralPath (Join-Path $user '.tmux/layouts/workspace.py')) 'Shared workspace helper missing.'
@@ -74,6 +81,7 @@ try {
     & $bootstrap @arguments -Restore $backup -Apply | Out-Null
     Assert ([IO.File]::ReadAllText($profileFile) -eq 'original redirected profile') 'Redirected profile was not restored.'
     Assert ([IO.File]::ReadAllText((Join-Path $user '.gitconfig')) -eq 'original git config') 'Git config was not restored.'
+    Assert ([IO.File]::ReadAllText($gitIdentityFile) -eq $gitIdentity) 'Git identity file changed during apply or restore.'
     Assert (-not (Test-Path -LiteralPath (Join-Path $appData 'nvim'))) 'Restore retained newly installed editor config.'
     Assert (-not (Test-Path -LiteralPath (Join-Path $zellijConfig 'config.kdl'))) 'Restore retained newly installed Zellij config.'
     $safety = @(Get-ChildItem -LiteralPath $backupParent -Directory | Where-Object FullName -ne $backup)[0].FullName

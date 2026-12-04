@@ -718,13 +718,8 @@ check_bootstrap_platform() {
 		--get core.precomposeunicode) == true ]]
 	[[ $(HOME=$check_home git config --path --file "$check_home/.gitconfig" \
 		--get core.excludesfile) == "$check_home/.gitignore" ]]
-	if git config --file "$check_home/.gitconfig" \
-		--get-all include.path >/dev/null 2>&1 || \
-		git config --file "$check_home/.gitconfig" \
-		--get-regexp '^includeIf\.' >/dev/null 2>&1; then
-		printf '%s Git config retained an include layer\n' "$platform" >&2
-		exit 1
-	fi
+	[[ $(git config --file "$check_home/.gitconfig" --get-all include.path) == \
+		'.config/git/identity.gitconfig' ]]
 	cmp -s .config/starship.toml "$check_home/.config/starship.toml"
 	cmp -s .config/zellij/config.kdl "$check_home/.config/zellij/config.kdl"
 	cmp -s .config/zellij/pick-repo.sh "$check_home/.config/zellij/pick-repo.sh"
@@ -2274,50 +2269,30 @@ if ! HOME=$shell_overlay_home BASH_ENV='' bash --noprofile --norc -c '
 fi
 printf 'PASS canonical shell overlay behavior\n'
 
-read_global_git_config() {
-	local check_home=$1
-	shift
-	HOME=$check_home XDG_CONFIG_HOME="$check_home/.config" \
-		GIT_CONFIG_NOSYSTEM=1 git config --global --includes "$@"
-}
+for git_identity_kernel in Linux Darwin; do
+	(
+		export HOME="$check_root/git-identity-$git_identity_kernel"
+		export GIT_CONFIG_GLOBAL="$HOME/.gitconfig" GIT_CONFIG_NOSYSTEM=1
+		unset GIT_AUTHOR_NAME GIT_COMMITTER_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_EMAIL
+		git_identity_repo="$HOME/repository"
+		mkdir -p "$HOME"
+		run_bootstrap "$git_identity_kernel" "$HOME" --apply >/dev/null
+		[[ $(git config --global --includes --get user.name) == 'Diego Russo' ]]
+		[[ $(git config --global --includes --get user.email) == 'me@diegor.it' ]]
 
-# The tracked identity is the default everywhere. Per-command environment
-# variables can still select a different author/committer email when needed.
-git_identity_home="$check_root/git-identity"
-git_identity_repo="$git_identity_home/repository"
-mkdir -p "$git_identity_home"
-run_bootstrap Linux "$git_identity_home" --apply >/dev/null
-[[ $(read_global_git_config "$git_identity_home" --get user.name) == \
-	'Diego Russo' ]]
-[[ $(read_global_git_config "$git_identity_home" --get user.email) == \
-	'me@diegor.it' ]]
-if read_global_git_config "$git_identity_home" --get-all include.path \
-	>/dev/null 2>&1 || \
-	read_global_git_config "$git_identity_home" \
-	--get-regexp '^includeIf\.' >/dev/null 2>&1; then
-	printf 'Tracked Git config retained an include layer\n' >&2
-	exit 1
-fi
-HOME=$git_identity_home XDG_CONFIG_HOME="$git_identity_home/.config" \
-	GIT_CONFIG_NOSYSTEM=1 git init -q "$git_identity_repo"
-printf '%s\n' 'identity override fixture' >"$git_identity_repo/fixture.txt"
-HOME=$git_identity_home XDG_CONFIG_HOME="$git_identity_home/.config" \
-	GIT_CONFIG_NOSYSTEM=1 git -C "$git_identity_repo" add fixture.txt
-HOME=$git_identity_home XDG_CONFIG_HOME="$git_identity_home/.config" \
-	GIT_CONFIG_NOSYSTEM=1 \
-	GIT_AUTHOR_EMAIL=work@example.test \
-	GIT_COMMITTER_EMAIL=work@example.test \
-	git -C "$git_identity_repo" commit -q -m 'Test environment identity override'
-git_commit_identity=$(
-	HOME=$git_identity_home XDG_CONFIG_HOME="$git_identity_home/.config" \
-		GIT_CONFIG_NOSYSTEM=1 git -C "$git_identity_repo" \
-		show -s --format='%an <%ae>|%cn <%ce>' HEAD
-)
-[[ $git_commit_identity == \
-	'Diego Russo <work@example.test>|Diego Russo <work@example.test>' ]]
-[[ $(read_global_git_config "$git_identity_home" --get user.email) == \
-	'me@diegor.it' ]]
-printf 'PASS tracked Git identity and environment override\n'
+		mkdir -p "$HOME/.config/git"
+		git config --file "$HOME/.config/git/identity.gitconfig" user.email 'work@example.test'
+		run_bootstrap "$git_identity_kernel" "$HOME" --apply >/dev/null
+		[[ $(git config --global --includes --get user.email) == 'work@example.test' ]]
+
+		git init -q "$git_identity_repo"
+		git -C "$git_identity_repo" config --local user.email 'repo@example.test'
+		git -C "$git_identity_repo" commit --allow-empty -q -m 'Test repository identity'
+		[[ $(git -C "$git_identity_repo" show -s --format='%an <%ae>|%cn <%ce>' HEAD) == \
+			'Diego Russo <repo@example.test>|Diego Russo <repo@example.test>' ]]
+	)
+done
+printf 'PASS repository, machine and shared Git identity precedence\n'
 
 run_macos_defaults_dry() (
 	local check_home=$1

@@ -183,9 +183,11 @@
 
 	defaultBranch = main
 
-# Work shells may override commit email through GIT_AUTHOR_EMAIL and
-# GIT_COMMITTER_EMAIL in ~/.config/extra.
 [user]
 
 	name = Diego Russo
 	email = me@diegor.it
+
+# Optional machine defaults. Repository-local user settings take precedence.
+[include]
+	path = .config/git/identity.gitconfig
