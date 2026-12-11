@@ -5,6 +5,10 @@ if version.major ~= 0 or version.minor ~= 12 then
   error(("This configuration requires Neovim 0.12.x (found %s)"):format(tostring(version)))
 end
 
+-- Tree-sitter drops the `cc` subcommand from the Windows shell's Zig default.
+-- Let it discover Visual C++ unless a different compiler was configured.
+if vim.fn.has "win32" == 1 and vim.env.CC == "zig cc" then vim.env.CC = nil end
+
 local lazy_path = vim.fn.stdpath "data" .. "/lazy/lazy.nvim"
 
 if not vim.uv.fs_stat(lazy_path) then

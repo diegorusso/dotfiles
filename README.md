@@ -59,11 +59,14 @@ it to install PowerShell 7 on a new machine:
 Preview only prints commands and stays offline. Apply installs the core WinGet
 list in `windows/packages.json`, then installs the standalone Tree-sitter CLI
 **0.26.13** from its [official release](https://github.com/tree-sitter/tree-sitter/releases/tag/v0.26.13),
-verifying the published SHA-256 digest. The helper selects the ARM64, x64, or x86
-binary for the host and retains an existing standalone CLI at 0.26.1 or newer.
+verifying the published SHA-256 digest. The helper matches the CLI architecture
+to Neovim so it builds loadable parsers, or uses the host architecture when
+Neovim is absent. It retains a matching standalone CLI at 0.26.1 or newer.
 The executable lives under `%LOCALAPPDATA%\dotfiles\bin`; the PowerShell layer
-adds that directory to `PATH`. Zig supplies a native C compiler for Neovim
-parsers; the shell sets `CC=zig cc` and `CXX=zig c++` when these values are unset.
+adds that directory to `PATH`. On Windows, Neovim uses Visual C++ from Visual
+Studio or its Build Tools to compile Tree-sitter parsers by default. It clears
+the shell's `CC=zig cc` default because Tree-sitter drops the `cc` argument.
+The shell sets `CC=zig cc` and `CXX=zig c++` when these values are unset.
 Unversioned WinGet packages use `--no-upgrade`; Neovim explicitly
 selects **0.12.5** to satisfy this repository's **0.12.x** requirement. An older
 Neovim is upgraded by this step. PSMux explicitly selects **3.3.8**; older
