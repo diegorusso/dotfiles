@@ -22,7 +22,9 @@ if (($version -join "`n") -notmatch 'psmux ([0-9]+\.[0-9]+\.[0-9]+)' -or [versio
 }
 if (-not (Test-Path -LiteralPath $WorkspaceScript -PathType Leaf)) { throw "Missing workspace helper: $WorkspaceScript. Run bootstrap.ps1 -Apply." }
 $env:PYTHONUTF8 = '1'
-$pythonArguments = @('run', '--offline', '--no-project', '--python', '3.13')
+. (Join-Path $PSScriptRoot 'python.ps1')
+$pythonRequest = (Find-DotfilesWorkspacePython) ?? $dotfilesWorkspacePythonVersion
+$pythonArguments = @('run', '--offline', '--no-project', '--python', $pythonRequest)
 if ($Action -eq 'pick') {
     if (-not (Get-Command fzf -ErrorAction SilentlyContinue)) { throw 'Repository picker requires fzf.' }
     $root = $Argument

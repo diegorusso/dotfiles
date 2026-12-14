@@ -15,6 +15,7 @@ $PSNativeCommandUseErrorActionPreference = $false
 if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) {
     throw 'This package helper supports native Windows only.'
 }
+. (Join-Path $PSScriptRoot 'workspace/python.ps1')
 $manifest = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'packages.json') -Raw | ConvertFrom-Json
 $packages = @($manifest.core)
 if ($Profile -ne 'Core') { $packages += @($manifest.($Profile.ToLowerInvariant())) }
@@ -37,7 +38,7 @@ foreach ($package in $packages) {
 }
 & (Join-Path $PSScriptRoot 'tree-sitter.ps1')
 & (Join-Path $PSScriptRoot 'zellij.ps1')
-Write-Output 'uv python install --no-bin --no-registry 3.13'
+Write-Output "If needed, uv python install --no-bin --no-registry $dotfilesWorkspacePythonVersion"
 if (-not $Apply) {
     Write-Output 'Preview only. Re-run with -Apply to install packages.'
     return
@@ -82,8 +83,14 @@ foreach ($scope in @('Machine', 'User')) {
 }
 & (Join-Path $PSScriptRoot 'tree-sitter.ps1') -Apply
 & (Join-Path $PSScriptRoot 'zellij.ps1') -Apply
-& uv python install --no-bin --no-registry 3.13
-if ($LASTEXITCODE -ne 0) { throw "Python runtime installation failed (exit $LASTEXITCODE)." }
+if (Find-DotfilesWorkspacePython) {
+    Write-Output "UNCHANGED Python $dotfilesWorkspacePythonVersion"
+} else {
+    & uv python install --no-bin --no-registry $dotfilesWorkspacePythonVersion
+    if ($LASTEXITCODE -ne 0) {
+        throw "Python $dotfilesWorkspacePythonVersion installation failed (exit $LASTEXITCODE). If uv does not list that version, update uv and retry."
+    }
+}
 if (Get-Command psmux -ErrorAction SilentlyContinue) {
     $muxVersion = & psmux --version
     if ($LASTEXITCODE -ne 0 -or ($muxVersion -join "`n") -notmatch 'psmux ([0-9]+\.[0-9]+\.[0-9]+)' -or [version]$Matches[1] -lt [version]'3.3.8') {

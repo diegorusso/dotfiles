@@ -287,9 +287,11 @@ class NativeWorkspaceTests(unittest.TestCase):
     def test_z_config_and_powershell_entrypoint(self):
         if not shutil.which("uv"):
             self.skipTest("uv is not installed")
-        runtime = subprocess.run(["uv", "python", "find", "--offline", "3.13"], capture_output=True)
-        if runtime.returncode:
-            self.skipTest("Provision Python 3.13 with windows/packages.ps1 -Apply")
+        resolver = str(ROOT / "windows/workspace/python.ps1").replace("'", "''")
+        runtime = subprocess.run(["pwsh", "-NoProfile", "-Command",
+                                  f". '{resolver}'; Find-DotfilesWorkspacePython"], capture_output=True)
+        if runtime.returncode or not runtime.stdout.strip():
+            self.skipTest("Provision Python 3.15 with windows/packages.ps1 -Apply")
         wrapper = ROOT / "windows/workspace/workspace.ps1"
         shim = self.root / "workspace shim.ps1"
         shim.write_text(

@@ -75,9 +75,10 @@ Before upgrading PSMux, the helper checks for running processes from its WinGet
 installation. Save your pane work and run `tmux kill-server` from a separate
 PowerShell terminal if it asks you to stop PSMux, then retry. Detaching leaves
 the servers running, and a hidden standby server can also lock `tmux.exe`.
-The helper also provisions Python **3.13** through uv, without changing the
-system's Python registration or adding executable links. Workspace launches
-use that runtime offline, without project environments or Python dependencies.
+The Windows workspaces use Python **3.15** offline and have no Python package
+dependencies. The helper reuses a compatible interpreter found by uv, or
+provisions one without changing the system's Python registration or adding
+executable links. Update uv if its download catalogue lacks Python 3.15.
 Package installation may request elevation through its individual installers.
 
 The package workflow also installs **Zellij 0.45.1** using
@@ -245,7 +246,8 @@ processes running; no Windows save/restore plugin is installed.
 Run the real native workspace checks after provisioning:
 
 ```powershell
-uv run --offline --no-project --python 3.13 -m unittest discover -s tests/tmux -p test_native_windows.py -v
+. .\windows\workspace\python.ps1
+& (Find-DotfilesWorkspacePython) -B -m unittest discover -s tests/tmux -p test_native_windows.py -v
 ```
 
 These use temporary repositories and a unique PSMux namespace, without starting
@@ -806,7 +808,8 @@ focused checks after installation:
 
 ```powershell
 .\windows\check.ps1
-uv run --offline --no-project --python 3.13 -m unittest discover -s tests/zellij -p test_native_windows.py -v
+. .\windows\workspace\python.ps1
+& (Find-DotfilesWorkspacePython) -B -m unittest discover -s tests/zellij -p test_native_windows.py -v
 ```
 
 The native integration suite uses disposable ConPTY sessions and fake programs,

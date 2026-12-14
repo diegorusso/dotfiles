@@ -64,6 +64,7 @@ try {
     Assert (Test-Path -LiteralPath (Join-Path $appData 'nvim/init.lua')) 'Neovim configuration missing.'
     Assert (Test-Path -LiteralPath (Join-Path $user '.psmux.conf')) 'Native multiplexer configuration missing.'
     Assert (Test-Path -LiteralPath (Join-Path $user '.tmux/layouts/workspace.py')) 'Shared workspace helper missing.'
+    Assert (Test-Path -LiteralPath (Join-Path $user '.config/dotfiles/windows/workspace/python.ps1')) 'Native workspace Python resolver missing.'
     Assert (Test-Path -LiteralPath (Join-Path $user '.config/dotfiles/windows/workspace/native-agents.py')) 'Native agent helper missing.'
     $zellijConfig = Join-Path $user 'AppData/Roaming/Zellij/config'
     Assert (Test-Path -LiteralPath (Join-Path $zellijConfig 'layouts/repo.kdl')) 'Native Zellij layout missing.'
@@ -132,6 +133,30 @@ try {
     Assert ([IO.File]::ReadAllText($unverified) -eq 'unverified existing binary') 'Official installer replaced an existing executable.'
     Write-Output 'PASS official Zellij offline preview and existing-binary provenance guard'
 
+    & {
+        . (Join-Path $PSScriptRoot 'workspace/python.ps1')
+        $managed = Join-Path $scratch 'managed Python'
+        foreach ($version in '3.13.12', '3.15.3', '3.15.10') {
+            [IO.Directory]::CreateDirectory((Join-Path $managed "cpython-$version-windows-aarch64-none")) | Out-Null
+        }
+        $compatiblePython = Join-Path $managed 'cpython-3.15.3-windows-aarch64-none/python.exe'
+        function uv {
+            $global:LASTEXITCODE = 0
+            switch ($args -join ' ') {
+                'python find --offline --no-project --system 3.15' {
+                    $global:LASTEXITCODE = 1
+                    'Cannot traverse an untrusted mount point (os error 448)'
+                }
+                'python dir' { $managed }
+                'python find --offline --no-project --system --managed-python 3.15.10' { $global:LASTEXITCODE = 1 }
+                'python find --offline --no-project --system --managed-python 3.15.3' { $compatiblePython }
+                default { throw "Unexpected uv arguments: $args" }
+            }
+        }
+        Assert ((Find-DotfilesWorkspacePython) -eq $compatiblePython) 'Workspace Python did not bypass the blocked junction using an installed 3.15 patch version.'
+    }
+    Write-Output 'PASS workspace Python 3.15 discovery with a blocked managed junction'
+
     # These command doubles verify package selection and failure propagation offline.
     $global:DotfilesPackageCalls = [Collections.Generic.List[string]]::new()
     function global:winget {
@@ -149,7 +174,7 @@ try {
     }
     function global:uv {
         $global:DotfilesPackageCalls.Add('uv ' + ($args -join ' '))
-        $global:LASTEXITCODE = 0
+        $global:LASTEXITCODE = if (($args -join ' ') -like 'python find *') { 1 } else { 0 }
     }
     function global:psmux {
         $global:LASTEXITCODE = 0
@@ -161,6 +186,9 @@ try {
     foreach ($name in @('packages.ps1', 'packages.json', 'tree-sitter.ps1', 'psmux-package.ps1')) {
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $packageFixture
     }
+    $workspaceFixture = Join-Path $packageFixture 'workspace'
+    [IO.Directory]::CreateDirectory($workspaceFixture) | Out-Null
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'workspace/python.ps1') -Destination $workspaceFixture
     [IO.File]::WriteAllText((Join-Path $packageFixture 'zellij.ps1'), 'param([switch]$Apply); if ($Apply) { $global:DotfilesPackageCalls.Add("official-zellij install") }')
     $helper = Join-Path $packageFixture 'packages.ps1'
     & $helper -Profile Work | Out-Null
@@ -170,7 +198,7 @@ try {
     Assert (@($global:DotfilesPackageCalls | Where-Object { $_ -like '*VideoLAN.VLC*' }).Count -eq 0) 'Work profile selected personal applications.'
     Assert (@($global:DotfilesPackageCalls | Where-Object { $_ -like '*Neovim.Neovim*--version 0.12.*' }).Count -eq 1) 'Neovim version was not selected explicitly.'
     Assert (@($global:DotfilesPackageCalls | Where-Object { $_ -like '*marlocarlo.psmux*--version 3.3.8*' }).Count -eq 1) 'PSMux version was not selected explicitly.'
-    Assert (@($global:DotfilesPackageCalls | Where-Object { $_ -eq 'uv python install --no-bin --no-registry 3.13' }).Count -eq 1) 'Workspace Python runtime was not provisioned.'
+    Assert (@($global:DotfilesPackageCalls | Where-Object { $_ -eq 'uv python install --no-bin --no-registry 3.15' }).Count -eq 1) 'Workspace Python runtime was not provisioned.'
     Assert (@($global:DotfilesPackageCalls | Where-Object { $_ -like 'tree-sitter --version' }).Count -eq 1) 'Existing standalone CLI was not detected.'
     Assert (@($global:DotfilesPackageCalls | Where-Object { $_ -eq 'official-zellij install' }).Count -eq 1) 'Official Zellij release installer was omitted.'
 

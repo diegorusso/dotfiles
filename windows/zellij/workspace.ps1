@@ -22,8 +22,10 @@ if ($Action -eq 'help') {
         @(& zellij setup --dump-config) | fzf --no-sort --reverse --prompt='Search shortcuts> ' | Out-Null
     return
 }
-if (-not (Get-Command uv -ErrorAction SilentlyContinue)) { throw 'Install the Windows packages first (uv and Python 3.13 are required).' }
-& uv run --offline --no-project --python 3.13 $helper $Action @Arguments
+. (Join-Path (Split-Path -Parent $PSScriptRoot) 'workspace/python.ps1')
+if (-not (Get-Command uv -ErrorAction SilentlyContinue)) { throw "Install the Windows packages first (uv and Python $dotfilesWorkspacePythonVersion are required)." }
+$pythonRequest = (Find-DotfilesWorkspacePython) ?? $dotfilesWorkspacePythonVersion
+& uv run --offline --no-project --python $pythonRequest $helper $Action @Arguments
 if ($LASTEXITCODE -ne 0) {
     Write-Error "Zellij workspace $Action failed (exit $LASTEXITCODE)."
     if ($Action -eq 'pick' -and -not [Console]::IsInputRedirected) {

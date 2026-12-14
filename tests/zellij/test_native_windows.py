@@ -1,6 +1,7 @@
 """Native integration checks: install with bootstrap.ps1 before running on Windows.
 
-uv run --offline --no-project --python 3.13 -m unittest discover -s tests/zellij -p test_native_windows.py -v
+. ./windows/workspace/python.ps1
+& (Find-DotfilesWorkspacePython) -B -m unittest discover -s tests/zellij -p test_native_windows.py -v
 All programs and sessions created here are disposable; real agents are never started.
 """
 import importlib.util
@@ -331,7 +332,9 @@ except KeyboardInterrupt:
         client = self.start()
         self.helper.open_checkout(self.session, str(self.external), 'exact worktree')
         self.wait(lambda: len(self.tiled()) == 6)
-        target_tab = next(p['tab_id'] for p in self.tiled() if Path(p['pane_cwd']) == self.external)
+        target_pane = self.wait(lambda: next((p for p in self.tiled()
+                                             if p.get('pane_cwd') and Path(p['pane_cwd']) == self.external), None))
+        target_tab = target_pane['tab_id']
         # Let both tabs' profiles finish before registering a quick completed run.
         time.sleep(2)
         before = [(p['id'], p['pane_x'], p['pane_y'], p['pane_columns'], p['pane_rows']) for p in self.tiled()]
