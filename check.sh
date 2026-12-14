@@ -53,7 +53,7 @@ printf 'PASS Git config parsing\n'
 awk '
 	/^[[:space:]]*(#|$)/ { next }
 	/^brew "[A-Za-z0-9@+._-]+"$/ { next }
-	FILENAME ~ /^macos\/Brewfile/ && /^cask "[A-Za-z0-9@+._-]+"$/ { next }
+	FILENAME ~ /^macos\/Brewfile/ && /^cask "([A-Za-z0-9._-]+\/[A-Za-z0-9._-]+\/)?[A-Za-z0-9@+._-]+"$/ { next }
 	{ printf "%s:%d: unsupported Brewfile entry: %s\n", FILENAME, FNR, $0 > "/dev/stderr"; failed = 1 }
 	END { exit failed }
 ' Brewfile macos/Brewfile macos/Brewfile.personal macos/Brewfile.work

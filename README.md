@@ -441,7 +441,8 @@ root `Brewfile` contains Neovim, Starship, and the other shared tools.
 Linux uses APT for Bash, bash-completion, curl, Eternal Terminal (`et`), Git,
 Git LFS, htop, jq, lsof, Python, tmux, and wget; these are listed in `linux/packages.txt`.
 `macos/Brewfile` supplies their Homebrew equivalents on macOS, along with
-GUI/font casks and Colima/Docker. Linux uses only the root Brewfile.
+Colima and Docker. The macOS profiles supply GUI and font casks. Linux uses
+only the root Brewfile.
 
 On Linux, Eternal Terminal's server and systemd unit stay together in the
 system package. The packaged unit starts `/usr/bin/etserver` directly and does
@@ -499,10 +500,11 @@ application bundle explicitly:
 ./brew.sh --personal --apply
 ```
 
-The work profile adds only 1Password, Discord, Fastmail, Hack Nerd Font,
-Ghostty, Obsidian, Rectangle, WhatsApp, and The Unarchiver. The personal profile adds the
-full personal GUI/font application list. `--work` and `--personal` are mutually
-exclusive. The old `./macos/brew.sh` command delegates to this helper.
+Both profiles add 1Password, Discord, Fastmail, Hack Nerd Font, Ghostty,
+Magic Switch, Obsidian, Rectangle, WhatsApp, and The Unarchiver. The personal
+profile adds the remaining apps in `macos/Brewfile.personal`. `--work` and
+`--personal` are mutually exclusive. The old `./macos/brew.sh` command delegates
+to this helper.
 
 On Debian-family Linux, both modes report existing commands outside Homebrew,
 including system copies later in `PATH`. The check resolves symlinks and asks
