@@ -103,4 +103,20 @@ themes {
         list_selected { base "#ffdfba"; background "#52351d"; emphasis_0 "#e69875"; emphasis_1 "#83c092"; emphasis_2 "#ffaf5f"; emphasis_3 "#d699b6"; }
         multiplayer_user_colors { player_1 "#d699b6"; player_2 "#7fbbb3"; player_3 0; player_4 "#dbbc7f"; player_5 "#83c092"; player_6 0; player_7 "#e67e80"; player_8 0; player_9 0; player_10 0; }
     }
+    dotfiles-raspberry {
+        ribbon_unselected { base "#321326"; background "#ff87af"; emphasis_0 "#321326"; emphasis_1 "#ffd7e5"; emphasis_2 "#7fbbb3"; emphasis_3 "#d699b6"; }
+        ribbon_selected { base "#321326"; background "#ffd7e5"; emphasis_0 "#321326"; emphasis_1 "#e69875"; emphasis_2 "#d699b6"; emphasis_3 "#7fbbb3"; }
+        text_unselected { base "#ffd7e5"; background "#321326"; emphasis_0 "#e69875"; emphasis_1 "#83c092"; emphasis_2 "#ff87af"; emphasis_3 "#d699b6"; }
+        text_selected { base "#ffd7e5"; background "#57233f"; emphasis_0 "#e69875"; emphasis_1 "#83c092"; emphasis_2 "#ff87af"; emphasis_3 "#d699b6"; }
+        frame_selected { base "#ff87af"; background 0; emphasis_0 "#e69875"; emphasis_1 "#83c092"; emphasis_2 "#d699b6"; emphasis_3 0; }
+        frame_highlight { base "#e69875"; background 0; emphasis_0 "#d699b6"; emphasis_1 0; emphasis_2 "#e69875"; emphasis_3 "#e69875"; }
+        exit_code_success { base "#ff87af"; background 0; emphasis_0 "#83c092"; emphasis_1 "#321326"; emphasis_2 "#d699b6"; emphasis_3 "#7fbbb3"; }
+        exit_code_error { base "#e67e80"; background 0; emphasis_0 "#dbbc7f"; emphasis_1 0; emphasis_2 0; emphasis_3 0; }
+        table_title { base "#ff87af"; background 0; emphasis_0 "#e69875"; emphasis_1 "#83c092"; emphasis_2 "#ff87af"; emphasis_3 "#d699b6"; }
+        table_cell_unselected { base "#ffd7e5"; background "#321326"; emphasis_0 "#e69875"; emphasis_1 "#83c092"; emphasis_2 "#ff87af"; emphasis_3 "#d699b6"; }
+        table_cell_selected { base "#ffd7e5"; background "#57233f"; emphasis_0 "#e69875"; emphasis_1 "#83c092"; emphasis_2 "#ff87af"; emphasis_3 "#d699b6"; }
+        list_unselected { base "#ffd7e5"; background "#321326"; emphasis_0 "#e69875"; emphasis_1 "#83c092"; emphasis_2 "#ff87af"; emphasis_3 "#d699b6"; }
+        list_selected { base "#ffd7e5"; background "#57233f"; emphasis_0 "#e69875"; emphasis_1 "#83c092"; emphasis_2 "#ff87af"; emphasis_3 "#d699b6"; }
+        multiplayer_user_colors { player_1 "#d699b6"; player_2 "#7fbbb3"; player_3 0; player_4 "#dbbc7f"; player_5 "#83c092"; player_6 0; player_7 "#e67e80"; player_8 0; player_9 0; player_10 0; }
+    }
 }

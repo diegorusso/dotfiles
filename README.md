@@ -222,8 +222,8 @@ Optional per-machine settings belong in `~/.config/extra.ps1`:
 
 ```powershell
 $env:WORKSPACE_ROOT = Join-Path $HOME 'repos'
-$env:DOTFILES_DEVICE = 'work-windows'
-$env:DOTFILES_COLOUR = 'blue' # green, blue, purple, or orange
+$env:DOTFILES_DEVICE = 'WINDOWS-VM'
+$env:DOTFILES_COLOUR = 'orange' # green, blue, purple, orange, or raspberry
 $env:DOTFILES_TMUX_P_REPO = Join-Path $HOME 'repos/project-one'
 $env:DOTFILES_TMUX_S_REPO = Join-Path $HOME 'repos/project-two'
 ```
@@ -624,14 +624,14 @@ If Codex cannot find a conversation to resume, start `codex` from that shell.
 Ordinary new panes and tabs are shells. New panes inherit the focused pane's
 current directory, including after `cd` into a subdirectory.
 
-`zj` selects the accent from the existing `DOTFILES_COLOUR` export in
-`~/.config/extra`: `blue` (work Mac), `green` (Linux VM), `purple` (personal Mac),
-or `orange` (RPi5). Unset or unknown values use green. Green and orange tab and
-mode labels use the same bright accents as tmux, with a lighter selected tab.
-Blue and purple retain their existing shades. Shortcut letters use dark text
-on coloured labels for contrast, while errors remain red. Full pane borders
-highlight the focused pane in the device colour. Direct `zellij` launches use the
-same layout and shortcuts with the default green accent.
+`zj` selects the accent from `DOTFILES_COLOUR` in `~/.config/extra` on Unix or
+`~/.config/extra.ps1` on Windows. Use `blue` for the work Mac, `green` for the
+Linux VM, `purple` for the personal Mac, `orange` for the Windows VM and
+`raspberry` for the Pi 5. Unset or unknown values use green. Green, orange and
+raspberry labels match the tmux accent, with a lighter selected tab.
+Shortcut letters use dark text on coloured labels for contrast, while errors
+remain red. Full pane borders highlight the focused pane in the device colour.
+Direct `zellij` launches use the theme in `config.kdl`, which defaults to green.
 
 Zellij's default shortcuts are inherited from the installed version. Enter a
 mode to see its shortcut hints in the bottom bar; press Esc or Enter to return
@@ -719,13 +719,13 @@ such as `zj --session development` and `zj attach development` are supported.
 The normal profile and your existing host-specific profile load in each shell.
 Neither terminal titles nor existing Windows Terminal settings are replaced.
 
-Windows uses the same four palettes, full borders, native Zellij keybindings,
+Windows uses the same five palettes, full borders, native Zellij keybindings,
 and layout geometry as Unix. Bootstrap generates only the PowerShell command
 substitutions from the shared KDL sources. Keep device preferences in the
 untracked `~/.config/extra.ps1`, for example:
 
 ```powershell
-$env:DOTFILES_COLOUR = 'blue'              # green, blue, purple, orange; fallback green
+$env:DOTFILES_COLOUR = 'orange'            # Windows VM
 $env:DOTFILES_REPO_ROOT = "$HOME\repos"    # optional picker root
 ```
 
@@ -889,14 +889,15 @@ export DOTFILES_DEVICE="LINUX-VM"  # Optional; defaults to the short hostname.
 export DOTFILES_COLOUR="green"
 ```
 
-Suggested settings for the four devices:
+Suggested settings for tmux and PSMux:
 
 | Device | `DOTFILES_DEVICE` | `DOTFILES_COLOUR` |
 | --- | --- | --- |
 | Work Mac | `WORK-MAC` | `blue` |
 | Linux VM | `LINUX-VM` | `green` |
 | Personal Mac | `PERSONAL-MAC` | `purple` |
-| Raspberry Pi 5 | `RPI5` | `orange` |
+| Windows VM on Mac | `WINDOWS-VM` | `orange` |
+| Raspberry Pi 5 | `RPI5` | `raspberry` |
 
 The label appears beside the session name in the status bar and in the terminal
 window/tab title where supported. The status bar, active window, and active pane

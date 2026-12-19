@@ -263,6 +263,11 @@ try {
         zj
         $launch = $global:DotfilesZellijCalls[-1]
         Assert (($launch -join ' ') -like "attach --create --force-run-commands $([Environment]::MachineName) options --theme dotfiles-green*") 'Machine session or fallback theme incorrect.'
+        foreach ($accent in 'orange', 'raspberry') {
+            $env:DOTFILES_COLOUR = $accent
+            zj
+            Assert (($global:DotfilesZellijCalls[-1] -join ' ') -like "* options --theme dotfiles-$accent *") "Wrong Zellij theme for $accent."
+        }
         $env:DOTFILES_COLOUR = 'PURPLE'
         zj --session test-explicit
         Assert (($global:DotfilesZellijCalls[-1] -join ' ') -like '--session test-explicit options --theme dotfiles-purple*') 'Explicit Zellij arguments or theme were lost.'

@@ -53,19 +53,21 @@ class LauncherTests(unittest.TestCase):
                 path = binary / name
                 path.write_text(contents)
                 path.chmod(0o755)
-            env = dict(os.environ, PATH=str(binary) + os.pathsep + os.environ["PATH"],
-                       DOTFILES_COLOUR="purple", DOTFILES_TEST_HOSTNAME_STATUS="0")
+            env = dict(os.environ, PATH=str(binary) + os.pathsep + os.environ["PATH"])
             command = ["bash", "--noprofile", "--norc", "-c", 'source "$1"; shift; zj "$@"',
                        "fixture", str(ROOT / "shell/functions.bash")]
-            for args, expected in [([], ["attach", "--create", "--force-run-commands", "machine-a"]),
-                                   (["--session", "custom session"], ["--session", "custom session"]),
-                                   (["attach", "custom session"], ["attach", "custom session"])]:
-                with self.subTest(args=args):
+            for colour, args, expected in [
+                ("raspberry", [], ["attach", "--create", "--force-run-commands", "machine-a"]),
+                ("purple", ["--session", "custom session"], ["--session", "custom session"]),
+                ("orange", ["attach", "custom session"], ["attach", "custom session"]),
+            ]:
+                with self.subTest(colour=colour, args=args):
+                    env["DOTFILES_COLOUR"] = colour
                     env["DOTFILES_TEST_HOSTNAME_STATUS"] = "7" if args else "0"
                     result = subprocess.run(command + args, env=env, capture_output=True, timeout=5)
                     self.assertEqual(result.returncode, 0, result.stderr)
                     self.assertEqual(result.stdout.decode().split("\0")[:-1],
-                                     expected + ["options", "--theme", "dotfiles-purple"])
+                                     expected + ["options", "--theme", f"dotfiles-{colour}"])
             env["DOTFILES_TEST_HOSTNAME_STATUS"] = "7"
             result = subprocess.run(command, env=env, capture_output=True, timeout=5)
             self.assertEqual(result.returncode, 7)

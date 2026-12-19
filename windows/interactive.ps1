@@ -64,7 +64,7 @@ function tlogs {
 }
 
 function zj {
-    $colour = if ($env:DOTFILES_COLOUR -in @('green', 'blue', 'purple', 'orange')) { $env:DOTFILES_COLOUR } else { 'green' }
+    $colour = if ($env:DOTFILES_COLOUR -in @('green', 'blue', 'purple', 'orange', 'raspberry')) { $env:DOTFILES_COLOUR } else { 'green' }
     $colour = $colour.ToLowerInvariant()
     $env:DOTFILES_ZELLIJ_SHELL = Join-Path $PSHOME 'pwsh.exe'
     $passthrough = @('options', 'setup', 'web', 'action', 'ac', 'list-sessions', 'ls', 'list-aliases', 'la',

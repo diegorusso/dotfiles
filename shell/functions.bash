@@ -138,7 +138,7 @@ o() {
 zj() {
 	local colour=${DOTFILES_COLOUR:-green} session
 	case $colour in
-		blue|green|purple|orange) ;;
+		blue|green|purple|orange|raspberry) ;;
 		*) colour=green ;;
 	esac
 	if (( $# == 0 )); then
