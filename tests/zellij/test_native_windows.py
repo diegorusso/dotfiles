@@ -57,10 +57,9 @@ try:
 except KeyboardInterrupt:
     print('INTERRUPTED-' + kind, flush=True)
 ''', encoding='utf-8')
-        for kind in ('nvim', 'codex', 'ralphex'):
+        for kind in ('nvim', 'codex'):
             (self.bin / (kind + '.cmd')).write_text(f'@"{sys.executable}" "{fake}" {kind} %*\n')
-            if kind != 'ralphex':
-                (self.bin / (kind + '.ps1')).write_text(f"& '{sys.executable}' '{fake}' {kind} @args\n")
+            (self.bin / (kind + '.ps1')).write_text(f"& '{sys.executable}' '{fake}' {kind} @args\n")
         self.repos = self.root / 'repos'
         self.checkout = self.repos / "sp ace-é's"
         self.checkout.mkdir(parents=True)
@@ -73,7 +72,7 @@ except KeyboardInterrupt:
                         ZELLIJ_CONFIG_DIR=str(self.config), ZELLIJ_SOCKET_DIR=str(self.root / 'sockets'),
                         XDG_STATE_HOME=str(self.root / 'state'), DOTFILES_REPO_ROOT=str(self.repos),
                         DOTFILES_SHARED_WORKSPACE=str(ROOT / '.tmux/layouts/workspace.py'),
-                        DOTFILES_ZELLIJ_SHELL=self.pwsh, DOTFILES_ZELLIJ_POLL_SECONDS='.3',
+                        DOTFILES_ZELLIJ_SHELL=self.pwsh,
                         DOTFILES_TEST_CALLS=str(self.calls), TERM='xterm-256color', WT_SESSION=str(uuid.uuid4()),
                         PYTHONDONTWRITEBYTECODE='1', PYTHONUTF8='1')
         for key in ('ZELLIJ', 'ZELLIJ_SESSION_NAME', 'ZELLIJ_PANE_ID'):
@@ -86,7 +85,6 @@ except KeyboardInterrupt:
         with (self.config / 'config.kdl').open('a') as stream:
             stream.write('\nshow_release_notes false\nshow_startup_tips false\n')
         self.clients = []
-        self.watchers = []
         spec = importlib.util.spec_from_file_location('native_workspace', ROOT / 'windows/zellij/workspace.py')
         with patch.dict(os.environ, self.env):
             self.helper = importlib.util.module_from_spec(spec)
@@ -98,12 +96,6 @@ except KeyboardInterrupt:
                 subprocess.run([self.binary, 'kill-session', self.session], env=self.env, capture_output=True, timeout=8)
             except subprocess.TimeoutExpired:
                 pass  # the test's ConPTY job still owns and closes its server
-            for watcher in self.watchers:
-                try:
-                    watcher.wait(timeout=8)
-                except subprocess.TimeoutExpired:
-                    watcher.terminate()
-                    watcher.wait(timeout=5)
             for client in self.clients:
                 client.close()
             try:
@@ -327,72 +319,6 @@ except KeyboardInterrupt:
             self.command(pane, "Write-Output ('CANCELLED-' + 'SHELL')")
             self.wait(lambda: 'CANCELLED-SHELL' in self.screen(pane))
         self.assertEqual(len(self.call_rows()), 4)
-
-    def test_automatic_logs_rotation_dismissal_and_next_run(self):
-        client = self.start()
-        self.helper.open_checkout(self.session, str(self.external), 'exact worktree')
-        self.wait(lambda: len(self.tiled()) == 6)
-        target_pane = self.wait(lambda: next((p for p in self.tiled()
-                                             if p.get('pane_cwd') and Path(p['pane_cwd']) == self.external), None))
-        target_tab = target_pane['tab_id']
-        # Let both tabs' profiles finish before registering a quick completed run.
-        time.sleep(2)
-        before = [(p['id'], p['pane_x'], p['pane_y'], p['pane_columns'], p['pane_rows']) for p in self.tiled()]
-        (self.calls / 'ralphex.control').write_text('0')
-        launch = ". '" + str(ROOT / 'windows/interactive.ps1') + "'; Set-Location -LiteralPath '" + str(self.external) + "'; ralphex --fixture"
-        self.run_ps(launch)
-        viewer = self.wait(lambda: next((p for p in self.panes() if p['is_floating'] and not p['is_plugin']), None), seconds=45)
-        self.assertEqual(viewer['tab_id'], target_tab)
-        self.assertFalse(viewer['is_focused'])
-        tabs = json.loads(self.action('list-tabs', '--json'))
-        self.assertFalse(next(t for t in tabs if t['tab_id'] == target_tab)['are_floating_panes_visible'])
-        self.assertEqual(before, [(p['id'], p['pane_x'], p['pane_y'], p['pane_columns'], p['pane_rows']) for p in self.tiled()])
-        self.wait(lambda: 'FAKE-ralphex' in self.screen(viewer), seconds=40)
-        client.write(b'\x14')
-        time.sleep(.3)
-        client.write(b'2')
-        time.sleep(.3)
-        client.write(b'\x1bf')  # Alt+F reveals the hidden viewer.
-        self.wait(lambda: next(t for t in json.loads(self.action('list-tabs', '--json')) if t['tab_id'] == target_tab)['are_floating_panes_visible'])
-        client.write(b'\x10w')  # Ctrl+P, w hides it again.
-        self.wait(lambda: not next(t for t in json.loads(self.action('list-tabs', '--json')) if t['tab_id'] == target_tab)['are_floating_panes_visible'])
-        runs = self.root / 'state/dotfiles-zellij/runs'
-        record = next(runs.glob('*.json'))
-        job = json.loads(record.read_text(encoding='utf-8'))
-        log = Path(job['log'])
-        with log.open('a') as stream:
-            stream.write('\nAPPENDED-LINE\n')
-        self.wait(lambda: 'APPENDED-LINE' in self.screen(viewer))
-        # Replace after the producer closed its file; the follower must reopen it.
-        log.rename(log.with_suffix('.old'))
-        log.write_text('ROTATED-LINE\n')
-        self.wait(lambda: 'ROTATED-LINE' in self.screen(viewer))
-        self.run_ps(launch + ' --next-run')
-        self.wait(lambda: len(list(runs.glob('*.json'))) == 2)
-        self.wait(lambda: self.helper.discover()[str(self.external)]['identity'] != job['identity'])
-        self.wait(lambda: '--next-run' in self.screen(viewer))
-        self.assertEqual(len([p for p in self.panes() if p['is_floating'] and not p['is_plugin']]), 1)
-        self.focus(viewer)
-        self.action('close-pane', '--pane-id', viewer['id'])
-        self.wait(lambda: not any(p['is_floating'] and not p['is_plugin'] for p in self.panes()))
-        duplicate = subprocess.run([sys.executable, str(ROOT / 'windows/zellij/workspace.py'), 'watch', self.session], env=self.env, capture_output=True, timeout=5)
-        self.assertEqual(duplicate.returncode, 0)
-        # Stop only this test session's watcher and restart it against saved state.
-        for pid, process in self.helper.shared.processes().items():
-            if self.session in process['command'] and 'workspace.py' in process['command'] and ' watch ' in process['command']:
-                subprocess.run(['taskkill', '/PID', str(pid), '/F'], capture_output=True, check=True)
-        restarted = subprocess.Popen([sys.executable, str(ROOT / 'windows/zellij/workspace.py'), 'watch', self.session], env=self.env,
-                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
-        self.watchers.append(restarted)
-        time.sleep(2)
-        self.assertFalse(any(p['is_floating'] and not p['is_plugin'] for p in self.panes()))
-        self.run_ps(launch)
-        later = self.wait(lambda: next((p for p in self.panes() if p['is_floating'] and not p['is_plugin']), None), seconds=45)
-        self.wait(lambda: 'FAKE-ralphex' in self.screen(later), seconds=40)
-        self.action('write', '--pane-id', later['id'], 3)
-        time.sleep(1)
-        self.command(later, "Write-Output ('LOG-' + 'SHELL')")
-        self.wait(lambda: 'LOG-SHELL' in self.screen(later))
 
     def test_failed_inspection_and_floating_helpers_cannot_match(self):
         row = dict(is_plugin=False, is_floating=False, is_focused=True, tab_id=7,

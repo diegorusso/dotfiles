@@ -34,7 +34,4 @@ if ($env:ZELLIJ_SESSION_NAME) {
             [Environment]::CurrentDirectory = (Get-Location).ProviderPath
         }
     }
-    $dotfilesZellijHelper = Join-Path $HOME '.config/dotfiles/windows/zellij/workspace.ps1'
-    if (Test-Path -LiteralPath $dotfilesZellijHelper) { & $dotfilesZellijHelper start }
-    Remove-Variable dotfilesZellijHelper
 }

@@ -4,7 +4,6 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
-import sys
 import tempfile
 import time
 import unittest
@@ -143,79 +142,11 @@ class WorkspaceTests(unittest.TestCase):
         first = workspace.ensure_view(self.session, self.home, "monitor")
         self.assertEqual(first[0], workspace.ensure_view(self.session, self.worktree, "monitor")[0])
         bindings = workspace.tmux("list-keys", "-T", "prefix")
-        for key in ("R", "M", "L", "T", "A", "B"):
+        for key in ("R", "M", "T"):
             self.assertRegex(bindings, r"(?m)^bind-key\s+-T prefix " + key + r"\s+")
-        self.assertIn("ccmux picker --client-tty", bindings)
 
-    def test_log_selection_ignores_readers_and_other_checkouts(self):
-        log = self.worktree / "run.log"
-        log.write_text("one\n")
-        wrong = self.main / "wrong.log"
-        wrong.write_text("wrong\n")
-        files = [{"path": str(log), "name": "tee", "access": "w", "fd": "1"},
-                 {"path": str(wrong), "name": "tee", "access": "w", "fd": "1"},
-                 {"path": str(self.worktree / "task.log"), "name": "tail", "access": "r", "fd": "3"}]
-        self.assertEqual(workspace.select_log(files, self.worktree), str(log))
-        self.assertEqual(workspace.relatives(3, {1: {"name": "codex", "parent": 0},
-                         2: {"name": "bash", "parent": 1}, 3: {"name": "ralphex", "parent": 2},
-                         4: {"name": "tee", "parent": 2}}), {2, 3, 4})
-
-    def test_real_runner_auto_log_window_without_focus_change(self):
-        with workspace.locked("layout"):
-            workspace.ensure_view(self.session, self.main, "dev", focus=False)
-        runner = self.bin / "ralphex"
-        shutil.copyfile(shutil.which("sleep"), runner)
-        runner.chmod(0o755)
-        if shutil.which("codesign"):
-            subprocess.run(["codesign", "--force", "--sign", "-", str(runner)], check=True,
-                           stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        log = self.worktree / "automatic.log"
-        active = workspace.tmux("display-message", "-p", "#{window_id}")
-        with log.open("w") as stream:
-            command = [str(runner), "60"]
-            if sys.platform.startswith("linux"):
-                # Renaming a multicall sleep binary does not produce a runnable fixture.
-                command = [sys.executable, "-c", 'import ctypes, time; '
-                           'assert ctypes.CDLL(None).prctl(15, b"ralphex", 0, 0, 0) == 0; '
-                           'time.sleep(60)']
-            job = subprocess.Popen(command, cwd=self.worktree, stdout=stream, stderr=stream)
-            try:
-                self.wait_for(lambda: str(self.worktree) in workspace.discover())
-                self.wait_for(lambda: any(p.get("@repo-path") == str(self.worktree) and
-                                          p.get("@repo-view") == "logs" for p in workspace.panes()))
-                self.assertEqual(workspace.tmux("display-message", "-p", "#{window_id}"), active)
-                pane = next(p for p in workspace.panes() if p.get("@repo-path") == str(self.worktree)
-                            and p.get("@repo-view") == "logs")
-                stream.write("RUNNER_OUTPUT\n")
-                stream.flush()
-                self.wait_for(lambda: "RUNNER_OUTPUT" in workspace.tmux("capture-pane", "-p", "-t", pane["pane_id"]))
-                workspace.tmux("send-keys", "-t", pane["pane_id"], "C-c")
-                self.wait_for(lambda: workspace.tmux("display-message", "-p", "-t", pane["pane_id"], "#{pane_current_command}") == "bash")
-                time.sleep(5.5)
-                self.assertEqual(workspace.tmux("display-message", "-p", "-t", pane["pane_id"], "#{pane_current_command}"), "bash")
-                workspace.sync_log(self.session, str(self.worktree), workspace.discover()[str(self.worktree)], focus=True)
-                self.wait_for(lambda: workspace.tmux("display-message", "-p", "-t", pane["pane_id"], "#{pane_current_command}") != "bash")
-            finally:
-                job.terminate()
-                job.wait(timeout=5)
-
-    def test_saved_codex_command_uses_exact_identity_and_safe_fallback(self):
-        pane = workspace.panes()[0]
-        path = self.root / "snapshot.txt"
-        fields = ["pane", pane["session_name"], pane["window_index"], "1", "*", pane["pane_index"],
-                  "title", pane["pane_current_path"], "1", "codex", ":codex resume --last"]
-        path.write_text("\t".join(fields) + "\n")
-        native = "11111111-2222-3333-4444-555555555555"
-        agent = {"agentType": "codex", "tmuxPane": pane["pane_id"], "nativeSessionId": native,
-                 "cwd": pane["pane_current_path"], "pid": int(pane["pane_pid"])}
-        workspace.save_layout(path, [agent])
-        self.assertIn(native, path.read_text())
-        self.assertNotIn("--last", path.read_text())
-        # A daemon on another socket may reuse pane IDs: PID ancestry must match.
-        workspace.save_layout(path, [{**agent, "pid": 99999999}])
-        self.assertTrue(path.read_text().endswith(":codex resume\n"))
-        workspace.save_layout(path, [])
-        self.assertTrue(path.read_text().endswith(":codex resume\n"))
+    def test_restored_codex_opens_resume_picker(self):
+        self.assertIn('"codex->codex resume"', workspace.option("@resurrect-processes"))
 
     def test_background_sync_preserves_an_unowned_shell(self):
         directory = self.root / "manual-log-window"
@@ -237,11 +168,10 @@ class WorkspaceTests(unittest.TestCase):
         workspace.sync_log(self.session, str(directory), first)
         pane = next(p for p in workspace.panes() if p.get("@repo-path") == str(directory))
         self.wait_for(lambda: "FIRST" in workspace.tmux("capture-pane", "-p", "-t", pane["pane_id"]))
-        shell = int(pane["pane_pid"])
-        pid = next(pid for pid, row in workspace.processes().items() if row["parent"] == shell)
-        workspace.sync_log(self.session, str(directory), {**first, "log": str(second_log), "identity": "2:start"})
+        with patch.object(workspace, "send", wraps=workspace.send) as send:
+            workspace.sync_log(self.session, str(directory), {**first, "log": str(second_log), "identity": "2:start"})
+            send.assert_not_called()
         self.wait_for(lambda: "SECOND" in workspace.tmux("capture-pane", "-p", "-t", pane["pane_id"]))
-        self.assertEqual(workspace.processes()[pid]["parent"], shell)
         replacement = directory / "replacement.log"
         replacement.write_text("ROTATED\n")
         replacement.replace(second_log)

@@ -28,7 +28,6 @@ MUX = "psmux" if WINDOWS else "tmux"
 MUX_ARGS = ["-L", os.environ["DOTFILES_MUX_NAMESPACE"]] if os.environ.get("DOTFILES_MUX_NAMESPACE") else []
 NATIVE_POPUP_SESSION = None
 SEP = "|||"
-UUID = re.compile(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\Z")
 
 
 def run(argv):
@@ -126,8 +125,8 @@ def list_checkouts(base):
 
 
 def panes():
-    keys = ["session_id", "session_name", "window_id", "window_index", "window_name",
-            "pane_id", "pane_index", "pane_current_path", "pane_current_command", "pane_pid", "pane_title",
+    keys = ["session_id", "session_name", "window_id", "window_name",
+            "pane_id", "pane_current_path", "pane_current_command", "pane_pid", "pane_title",
             "@repo-view", "@repo-path", "@checkout-label"]
     output = tmux("list-panes", "-a", "-F", SEP.join("#{" + k + "}" for k in keys))
     rows = [dict(zip(keys, line.split(SEP))) for line in output.splitlines() if line]
@@ -225,9 +224,7 @@ def sidebar_windows():
         window, layout, pane, title, command = row.split(SEP, 4)
         state = windows.setdefault(window, {"layout": layout, "panes": [], "sidebar": False})
         state["panes"].append(pane)
-        # ccmux delays startup in background windows, so the title alone is
-        # insufficient immediately after its split-window command returns.
-        if title in ("ccmux-sidebar", "dotfiles-agent-sidebar") or re.search(r'''(?:^|[/\s"'])ccmux\s+sidebar(?:[\s"']|$)''', command) or "native-agents.py" in command:
+        if title == "dotfiles-agent-sidebar" or "native-agents.py" in command:
             state["sidebar"] = True
     return windows
 
@@ -249,8 +246,7 @@ def restore_sidebar_layouts(target=None):
         # select-layout can move pane contents when IDs no longer match. Keep
         # the current layout if working panes were added or removed meanwhile.
         if set(original["panes"]) == set(state["panes"]):
-            layout = native_layout(original["layout"]) if WINDOWS else original["layout"]
-            tmux("select-layout", "-t", window, layout)
+            tmux("select-layout", "-t", window, native_layout(original["layout"]))
         tmux("set-option", "-wu", "-t", window, "@dotfiles-sidebar-layout")
 
 
@@ -309,21 +305,6 @@ def native_layout(layout):
     for byte in encoded.encode():
         checksum = (((checksum >> 1) | ((checksum & 1) << 15)) + byte) & 0xffff
     return f"{checksum:04x}," + encoded
-
-
-def toggle_sidebar():
-    if not shutil.which("ccmux"):
-        raise RuntimeError("The agent sidebar requires ccmux")
-    with locked("sidebar"):
-        # A close hook may still be queued when the next toggle arrives.
-        restore_sidebar_layouts()
-        save_sidebar_layouts()
-        try:
-            result = run(["ccmux", "sidebar", "--toggle"])
-        finally:
-            restore_sidebar_layouts()
-        if result.returncode:
-            raise RuntimeError(result.stderr.strip() or "ccmux sidebar toggle failed")
 
 
 def view_path(pane):
@@ -424,7 +405,7 @@ def ensure_view(session, directory, kind, focus=True):
             if not WINDOWS and monitor != "none" and available(monitor):
                 send(root, monitor)
         elif kind == "logs":
-            set_pane_role(root, "ralphex log")
+            set_pane_role(root, "log")
         elif kind == "tests":
             set_pane_role(root, "tests")
         if focus:
@@ -455,95 +436,24 @@ def set_pane_role(pane, role):
 
 
 def processes():
-    if WINDOWS:
-        command = "@(Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,CreationDate,CommandLine) | ConvertTo-Json -Compress"
-        result = run(["pwsh", "-NoLogo", "-NoProfile", "-Command", command])
-        if result.returncode:
-            raise RuntimeError(result.stderr.strip() or "Cannot query Windows processes")
-        return {int(p["ProcessId"]): {"parent": int(p["ParentProcessId"]), "started": p["CreationDate"],
-                                    "name": p["Name"].removesuffix(".exe"), "command": p.get("CommandLine") or ""}
-                for p in json.loads(result.stdout or "[]")}
-    rows = {}
-    for line in run(["ps", "-axo", "pid=,ppid=,lstart=,comm="]).stdout.splitlines():
-        fields = line.strip().split(None, 7)
-        if len(fields) == 8:
-            rows[int(fields[0])] = {"parent": int(fields[1]), "started": " ".join(fields[2:7]),
-                                   "name": Path(fields[7]).name}
-    return rows
+    command = "@(Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,CommandLine) | ConvertTo-Json -Compress"
+    result = run(["pwsh", "-NoLogo", "-NoProfile", "-Command", command])
+    if result.returncode:
+        raise RuntimeError(result.stderr.strip() or "Cannot query Windows processes")
+    return {int(p["ProcessId"]): {"parent": int(p["ParentProcessId"]),
+                                "name": p["Name"].removesuffix(".exe"), "command": p.get("CommandLine") or ""}
+            for p in json.loads(result.stdout or "[]")}
 
 
-def relatives(pid, rows):
-    family, current = {pid}, rows[pid]["parent"]
-    for _ in range(6):
-        row = rows.get(current)
-        if not row or row["name"] in ("tmux", "zellij", "codex", "launchd", "systemd"):
-            break
-        family.add(current)
-        family.update(p for p, item in rows.items()
-                      if item["parent"] == current and item["name"] == "tee")
-        current = row["parent"]
-    return family
-
-
-def open_files(pids):
-    result = run(["lsof", "-a", "-p", ",".join(map(str, sorted(pids))), "-Fpcfan"])
-    items, current = [], {}
-    for line in result.stdout.splitlines():
-        field, value = line[:1], line[1:]
-        if field == "p":
-            current = {"pid": int(value)}
-        elif field == "c":
-            current["name"] = value
-        elif field == "f":
-            current = {k: v for k, v in current.items() if k in ("pid", "name")}
-            current["fd"] = value
-        elif field == "a":
-            current["access"] = value.strip()
-        elif field == "n":
-            items.append({**current, "path": value})
-    return items
-
-
-def select_log(files, worktree):
-    candidates = []
-    for item in files:
-        path = Path(item["path"])
-        if (not path.is_absolute() or item.get("access") not in ("w", "u")
-                or path.suffix not in (".log", ".txt") or not path.is_relative_to(worktree)):
-            continue
-        score = 100 if item.get("name") == "tee" else 80 if path.suffix == ".log" else 60
-        score += 10 if item.get("fd") in ("1", "2") else 0
-        if path.is_file():
-            candidates.append((score, path.stat().st_mtime, str(path)))
-    return max(candidates)[2] if candidates else None
-
-
-def discover():
-    if WINDOWS:
-        # Windows has no lsof. Explicitly registered logs are shared by the watcher.
-        jobs = {}
-        namespace = server_identity()
-        for path in STATE.glob("log-*.json"):
-            try:
-                job = json.loads(path.read_text())
-                if job.get("namespace") == namespace and Path(job["log"]).is_file():
-                    jobs[job["worktree"]] = job
-            except (OSError, ValueError, KeyError):
-                continue
-        return jobs
-    jobs, rows = {}, processes()
-    for pid, process in rows.items():
-        if process["name"] != "ralphex":
-            continue
+def registered_logs():
+    jobs = {}
+    namespace = server_identity()
+    for path in STATE.glob("log-*.json"):
         try:
-            files = open_files(relatives(pid, rows))
-            cwd = next(f["path"] for f in files if f["pid"] == pid and f.get("fd") == "cwd")
-            directory = checkout(cwd)
-            log = select_log(files, Path(directory))
-            if log and repo_key(directory):
-                jobs[directory] = {"worktree": directory, "log": log,
-                                   "identity": str(pid) + ":" + process["started"]}
-        except (OSError, StopIteration, subprocess.TimeoutExpired):
+            job = json.loads(path.read_text())
+            if job.get("namespace") == namespace and Path(job["log"]).is_file():
+                jobs[job["worktree"]] = job
+        except (OSError, ValueError, KeyError):
             continue
     return jobs
 
@@ -586,11 +496,11 @@ def sync_log(session, directory, job=None, focus=False):
     return window
 
 
-def follow(state, open_log=None, should_stop=None):
+def follow(state):
     current, stream, inode = None, None, None
-    print("Ralphex logs: waiting for a runner in this checkout. Ctrl+C returns to the shell.", flush=True)
+    print("Waiting for a registered log. Ctrl+C returns to the shell.", flush=True)
     try:
-        while not (should_stop and should_stop()):
+        while True:
             try:
                 job = json.loads(Path(state).read_text())
                 path = Path(job["log"])
@@ -599,8 +509,8 @@ def follow(state, open_log=None, should_stop=None):
                 if identity != current or inode != replacement or (stream and stat.st_size < stream.tell()):
                     if stream:
                         stream.close()
-                    print(f"\nRalphex · {job['worktree']}\nLog: {path}\n", flush=True)
-                    stream = open_log(path) if open_log else path.open("rb")
+                    print(f"\n{job['worktree']}\nLog: {path}\n", flush=True)
+                    stream = path.open("rb")
                     size = stream.seek(0, os.SEEK_END)
                     stream.seek(max(0, size - 131072))
                     sys.stdout.buffer.write(b"".join(deque(stream, maxlen=80)))
@@ -649,18 +559,18 @@ def watch(on_refresh=None):
                     return
                 with locked("layout"):
                     refresh()
-                    open_repos = {(p["session_id"], repo_key(view_path(p))) for p in panes()
-                                  if view_kind(p) in ("dev", "tests", "logs")}
-                    jobs = discover() if WINDOWS or shutil.which("lsof") else {}
-                    for directory, job in jobs.items():
-                        for session, key in open_repos:
-                            if key and key == repo_key(directory):
-                                view = (session, directory)
-                                existing = any(p["session_id"] == session and view_kind(p) == "logs"
-                                               and view_path(p) == directory for p in panes())
-                                if existing or seen.get(view) != job["identity"]:
-                                    sync_log(session, directory, job)
-                                seen[view] = job["identity"]
+                    if WINDOWS:
+                        open_repos = {(p["session_id"], repo_key(view_path(p))) for p in panes()
+                                      if view_kind(p) in ("dev", "tests", "logs")}
+                        for directory, job in registered_logs().items():
+                            for session, key in open_repos:
+                                if key and key == repo_key(directory):
+                                    view = (session, directory)
+                                    existing = any(p["session_id"] == session and view_kind(p) == "logs"
+                                                   and view_path(p) == directory for p in panes())
+                                    if existing or seen.get(view) != job["identity"]:
+                                        sync_log(session, directory, job)
+                                    seen[view] = job["identity"]
                 if on_refresh:
                     on_refresh()
                 time.sleep(5)
@@ -670,41 +580,6 @@ def watch(on_refresh=None):
                     return
                 print(str(exc), file=sys.stderr)
                 time.sleep(5)
-
-
-def save_layout(path, agents=None):
-    """Resurrect's native hook: preserve commands by exact conversation, never --last."""
-    if agents is None:
-        try:
-            agents = json.loads(run(["ccmux", "show", "--json"]).stdout)
-        except (OSError, ValueError, subprocess.TimeoutExpired):
-            agents = []
-    identities, rows = {}, processes()
-    for agent in agents:
-        native = agent.get("nativeSessionId", "")
-        if agent.get("agentType") == "codex" and UUID.fullmatch(native or ""):
-            identities[agent.get("tmuxPane")] = (native, checkout(agent["cwd"]), agent.get("pid"))
-    targets = {(p["session_name"], p["window_index"], p["pane_index"]): p for p in panes()}
-    lines = []
-    for line in Path(path).read_text().splitlines():
-        fields = line.split("\t")
-        if len(fields) >= 11 and fields[0] == "pane" and fields[9] == "codex":
-            pane = targets.get((fields[1], fields[2], fields[5]))
-            identity = identities.get((pane or {}).get("pane_id"))
-            command = ["codex", "resume"]
-            # ccmux can be serving another socket. A pane number alone is not
-            # identity: verify that its agent actually descends from this pane.
-            pid = identity[2] if identity else None
-            for _ in range(30):
-                if not pid or str(pid) == (pane or {}).get("pane_pid"):
-                    break
-                pid = rows.get(pid, {}).get("parent")
-            if identity and str(pid) == pane["pane_pid"] and identity[1] == checkout(pane["pane_current_path"]):
-                command += [identity[0], "-C", identity[1]]
-            fields[10] = ":" + shlex.join(command)
-            line = "\t".join(fields)
-        lines.append(line)
-    Path(path).write_text("\n".join(lines) + "\n")
 
 
 def monitor_loop():
@@ -719,10 +594,12 @@ def monitor_loop():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["list", "dev", "tests", "logs", "monitor", "watch", "follow", "save", "refresh",
-                                          "sidebar", "sidebar-save", "sidebar-restore", "monitor-loop"])
+    actions = ["list", "dev", "tests", "logs", "monitor", "watch", "follow", "refresh"]
+    if WINDOWS:
+        actions.extend(["sidebar-save", "sidebar-restore", "monitor-loop"])
+    parser.add_argument("action", choices=actions)
     parser.add_argument("argument", nargs="?")
-    parser.add_argument("--log", help="Register an explicit log for this checkout (native Windows)")
+    parser.add_argument("--log", help="Register an explicit log for this checkout")
     args = parser.parse_args()
     if args.action == "list":
         for path, title in list_checkouts(args.argument or str(Path.home() / "repos")):
@@ -733,16 +610,10 @@ def main():
         follow(args.argument)
     elif args.action == "watch":
         watch()
-    elif args.action == "save":
-        save_layout(args.argument)
-    elif args.action == "sidebar":
-        toggle_sidebar()
     elif args.action in ("sidebar-save", "sidebar-restore"):
         with locked("sidebar"):
             if args.action == "sidebar-save":
-                # Only ccmux's auto-open hook needs a pre-split snapshot.
-                if WINDOWS or "ccmux sidebar" in tmux("show-hooks", "-g", "after-new-window"):
-                    save_sidebar_layouts(args.argument)
+                save_sidebar_layouts(args.argument)
             else:
                 restore_sidebar_layouts(args.argument)
     else:
@@ -755,7 +626,7 @@ def main():
                 if args.action == "monitor":
                     directory = str(Path.home())
                 if args.action == "logs":
-                    job = discover().get(directory)
+                    job = registered_logs().get(directory) if WINDOWS else None
                     if args.log:
                         log = Path(args.log).resolve()
                         if not log.is_file():

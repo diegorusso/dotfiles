@@ -44,7 +44,7 @@ class NativeWorkspaceTests(unittest.TestCase):
             "DOTFILES_MUX_NAMESPACE": cls.namespace, "XDG_STATE_HOME": str(cls.root / "state"),
             "PATH": str(Path(cls.binary).parent) + os.pathsep + os.environ["PATH"],
             "TMUX": "", "TMUX_PANE": "", "PYTHONDONTWRITEBYTECODE": "1", "PYTHONUTF8": "1",
-            # Profiled fixture shells must not start watchers for an outer Zellij session.
+            # Keep the fixture's PowerShell profile independent of an outer Zellij session.
             "ZELLIJ": "", "ZELLIJ_SESSION_NAME": "", "ZELLIJ_PANE_ID": "",
         })
         cls.environment.start()
@@ -277,10 +277,10 @@ class NativeWorkspaceTests(unittest.TestCase):
         directory = str(self.repo.resolve())
         job = {"worktree": directory, "log": str(log), "identity": "test", "namespace": workspace.server_identity()}
         workspace.atomic_json(workspace.log_state(directory), job)
-        self.assertEqual(job, workspace.discover()[directory])
+        self.assertEqual(job, workspace.registered_logs()[directory])
         foreign = {**job, "namespace": "other-server", "worktree": "other checkout"}
         workspace.atomic_json(workspace.STATE / "log-foreign.json", foreign)
-        self.assertNotIn("other checkout", workspace.discover())
+        self.assertNotIn("other checkout", workspace.registered_logs())
         window = workspace.sync_log(self.session, directory, job)
         self.wait_for(lambda: "native log line" in workspace.tmux("capture-pane", "-p", "-t", window))
 

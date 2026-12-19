@@ -229,19 +229,17 @@ $env:DOTFILES_TMUX_S_REPO = Join-Path $HOME 'repos/project-two'
 ```
 
 Register a log file with `tlogs 'C:\repos\project\runner.log'` from its checkout
-pane. The viewer follows appends and rotation; `L` returns to it, and Ctrl+C
-returns to its shell. Windows uses explicit registration because Unix's
-Ralphex discovery depends on `lsof`. Register the next run's file again if it
-changes. Logs remain scoped to the checkout and PSMux server.
+pane. The viewer follows appends and rotation. Use `L` to return to it and
+Ctrl+C to return to its shell. Register the next run's file again if it changes.
+Logs remain scoped to the checkout and PSMux server.
 
 The native agent picker/sidebar detects Codex, Claude, OpenCode, Gemini,
-Copilot and aider processes descended from PSMux panes. It reports **running**;
-ccmux's hook-derived busy/approval state and conversation-aware Resurrect
-integration remain specific to the Unix setup. In the sidebar, `j`/`k` select,
-Enter jumps, and `q` closes that sidebar. Closing with `B`, `q`, or pane-close
-restores the saved pane sizes when the working panes are unchanged. New windows
-also receive sidebars while enabled. Detach with Ctrl+B then `d` to keep live
-processes running; no Windows save/restore plugin is installed.
+Copilot and aider processes descended from PSMux panes. It reports **running**.
+In the sidebar, `j`/`k` select, Enter jumps, and `q` closes the sidebar.
+Closing with `B`, `q`, or pane-close restores the saved pane sizes when the
+working panes are unchanged. New windows also receive sidebars while enabled.
+Detach with Ctrl+B then `d` to keep live processes running. Windows has no
+save/restore plugin installed.
 
 Run the real native workspace checks after provisioning:
 
@@ -444,7 +442,7 @@ machine's SSH keys or forwarded agent:
 Homebrew manages shared CLI tools on macOS, Ubuntu, and Raspberry Pi OS. The
 root `Brewfile` contains Neovim, Starship, and the other shared tools.
 Linux uses APT for Bash, bash-completion, curl, Eternal Terminal (`et`), Git,
-Git LFS, htop, jq, lsof, Python, tmux, and wget; these are listed in `linux/packages.txt`.
+Git LFS, htop, jq, Python, tmux, and wget. See `linux/packages.txt` for the list.
 `macos/Brewfile` supplies their Homebrew equivalents on macOS, along with
 Colima and Docker. The macOS profiles supply GUI and font casks. Linux uses
 only the root Brewfile.
@@ -679,20 +677,6 @@ other terminal apps on remote hosts. After applying the configuration, start
 a new session to pick up the setting; in an existing pane, run
 `TERM=xterm-256color htop` to recover immediately.
 
-Inside Zellij, Bash starts one background Ralphex watcher per session. Every
-five seconds it checks running Ralphex processes and their open output logs.
-If the repository is already open in a pane, it adds a floating `:logs` pane
-to that tab, preferring a tab for the runner's exact worktree when available.
-It starts hidden so your keyboard focus and tiled layout stay intact. Press
-**Alt+F** or **Ctrl+P, then w** to show/hide floating panes in the tab.
-The viewer follows new output, rotated logs, and subsequent runs without
-starting another agent. Closing the pane keeps it closed for that run,
-including after the watcher restarts. Ctrl+C leaves a shell; a later run can
-open a fresh viewer without interrupting that shell.
-The watcher uses Python 3 and `lsof`, and shares detection and streaming code
-with the installed tmux helper without requiring a tmux server. Its state and
-diagnostic log live under `${XDG_STATE_HOME:-~/.local/state}/dotfiles-zellij`.
-
 Existing sessions retain their layouts. Use a new session to try this setup.
 Run `./tests/check-zellij.sh` for disposable integration checks with fake Neovim
 and Codex commands; the tests do not start a real conversation. The picker uses
@@ -753,28 +737,6 @@ the Unix kernel-log view. It polls every two seconds, so very large bursts can
 exceed the 40-event poll window. Access uses your current account. Ctrl+C leaves
 a shell in either pane, and opening the monitor starts no agent.
 
-On Windows there is no `lsof` discovery of another process's open log files.
-Instead, invoke **`ralphex ...` from a profiled PowerShell in a Git checkout**.
-The package workflow does not install Ralphex itself; its native executable must
-already be on `PATH`. The PowerShell function launches it, automatically captures
-its combined stdout/stderr, and registers a unique run with its exact checkout.
-No separate registration command is needed. A watcher in each Zellij session
-discovers these runs every five seconds, including quick runs that already
-finished, and puts a floating log viewer in an open matching repository tab,
-preferring the exact worktree. The runner's stdin remains interactive, but its
-output is piped for capture; programs that require a TTY on stdout may behave
-differently. Invoking an absolute executable path or launching Ralphex from
-another host bypasses this integration and cannot be discovered automatically.
-
-Viewers start hidden and preserve focus and the three-column layout. **Alt+F**
-or **Ctrl+P, then w** reveals them. They follow appends, rotation, and subsequent
-runs. Closing a viewer suppresses reopening for that run, including after a
-watcher restart; Ctrl+C leaves a shell. A later run can open a new viewer after
-the previous follower has stopped. Run captures, dismissal state, locks, and
-watcher diagnostics live under `${XDG_STATE_HOME}/dotfiles-zellij` or
-`~/.local/state/dotfiles-zellij` when unset. Captures are retained there until
-you remove them; avoid deleting state while its viewers are running.
-
 Zellij itself reports these Windows paths with `zellij setup --check`:
 
 | Purpose | Default Windows location |
@@ -820,7 +782,7 @@ unchanged.
 
 The Unix configuration targets tmux 3.2 or newer on macOS and Linux, with Python
 3.9+, Git and fzf. Keep using the existing session and pane shortcuts; each
-checkout has reusable `dev`, `logs` and `tests` windows. The development layout
+checkout has reusable `dev` and `tests` windows. The development layout
 is still Neovim / shell / Codex in three equal columns. Native Windows also has
 PSMux and its [Windows workspace entrypoints](#windows-workspaces).
 
@@ -828,10 +790,7 @@ PSMux and its [Windows workspace entrypoints](#windows-workspaces).
 | --- | --- |
 | `R` | Pick a repository or any registered Git worktree, including those outside `~/repos` |
 | `M` | Open/reuse the system monitor (`htop`, falling back to `top`) |
-| `L` | Open/reuse Ralphex logs for this exact checkout |
 | `T` | Open/reuse a shell for this checkout's test commands |
-| `A` | Open the ccmux agent picker with live status and pane preview |
-| `B` | Toggle ccmux's optional sidebar |
 | `r` | Reload the installed tmux configuration |
 | `Ctrl+S` / `Ctrl+R` | Save / restore through tmux-resurrect |
 
@@ -841,41 +800,13 @@ window names and pane borders refresh automatically. Reopening a checkout
 reuses its existing development window even after Resurrect loses custom tmux
 options. Two repositories with the same folder name remain separate.
 
-A single background watcher discovers Ralphex processes and their open output
-logs. If that repository is already open, it adds a `:logs` window for the
-runner's exact worktree without moving your focus or starting another agent.
-The log follows appends, rotation and subsequent runs. Finished logs remain
-visible. Ctrl+C stops the viewer for that run; `L` explicitly restarts it. If
-you close a log window, it stays closed until the next run. `T` opens a shell;
-it does not infer or execute a repository's test suite.
-
 Install packages with `./brew.sh --apply` and dotfiles with
-`./bootstrap.sh --apply`. Once per host, configure Codex status tracking:
+`./bootstrap.sh --apply`.
 
-```bash
-ccmux setup --agent codex
-```
-
-[ccmux](https://github.com/epilande/ccmux) tracks agents on that host. Newly
-started Codex sessions load its hooks; review/trust the hooks if Codex asks.
-Existing agents remain running and can appear through process detection, but
-need their next launch for authoritative conversation matching. The default
-is the popup; the sidebar is optional and consumes pane width. Use `B` to toggle
-it with layout preservation: closing it with `B`, `q`, or tmux's pane-close
-shortcut restores each window's previous pane sizes. New windows opened while
-the sidebar is enabled are covered too. If working panes were added or removed
-while it was open, their changed layout is preserved. Calling
-`ccmux sidebar --toggle` directly bypasses the initial layout snapshot.
-Notifications retain ccmux's default off setting.
-
-Resurrect's save hook records `codex resume <conversation-id>` for each
-identified Codex pane, with its checkout path. If the ID cannot be verified,
-restore opens Codex's resume picker instead of choosing a conversation. Normal
-new development windows retain `codex resume --last || codex`, scoped by Codex
-to that checkout. Neovim's existing Resession plugin restores its saved editor
-session from the checkout directory. This restores saved conversations and
-editor sessions; it does not checkpoint an in-flight agent turn, unsaved
-buffers, or a running test process. Detaching tmux keeps live processes intact.
+Restoring a Codex pane with tmux-resurrect opens the `codex resume` picker.
+New development windows use `codex resume --last || codex` in the checkout.
+Neovim's Resession plugin restores its saved editor session from that directory.
+Detach from tmux to keep running processes and unsaved work intact.
 
 Run `./tests/check-tmux.sh` for the focused isolated-server checks. Helper state
 lives under `${XDG_STATE_HOME:-~/.local/state}/dotfiles-tmux` and is not tracked.

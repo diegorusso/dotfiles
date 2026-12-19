@@ -96,12 +96,6 @@ function zrepo {
     & (Join-Path $HOME '.config/dotfiles/windows/zellij/workspace.ps1') pick
 }
 
-# Capture runs automatically; resolve the executable directly inside the helper,
-# bypassing this function. Native programs invoked elsewhere remain untouched.
-function ralphex {
-    & (Join-Path $HOME '.config/dotfiles/windows/zellij/workspace.ps1') run-ralphex @args
-}
-
 # PSReadLine is loaded by interactive console hosts, including Windows Terminal.
 # Prompt and line editor setup is limited to hosts with PSReadLine loaded.
 if (Get-Module PSReadLine) {

@@ -1,7 +1,6 @@
 # Shared CLI tools for macOS and Linux; Linux system tools stay in APT.
 # macOS additions are in macos/Brewfile.
 brew "fzf"
-brew "ccmux"
 brew "gh"
 brew "neovim"
 brew "node"

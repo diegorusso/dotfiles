@@ -13,7 +13,6 @@ import shutil
 import subprocess
 import sys
 import time
-import uuid
 
 SCRIPT = Path(__file__).resolve()
 SHARED = Path(os.environ.get('DOTFILES_SHARED_WORKSPACE', str(Path.home() / '.tmux/layouts/workspace.py')))
@@ -36,25 +35,21 @@ def session_state(session):
 
 
 @contextmanager
-def locked(path, blocking=True):
+def locked(path):
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open('a+b') as stream:
         if not stream.tell():
             stream.write(b'\0')
             stream.flush()
-        acquired = False
-        while not acquired:
+        while True:
             stream.seek(0)
             try:
                 msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
-                acquired = True
+                break
             except OSError:
-                if not blocking:
-                    yield False
-                    return
                 time.sleep(.05)
         try:
-            yield True
+            yield
         finally:
             stream.seek(0)
             msvcrt.locking(stream.fileno(), msvcrt.LK_UNLCK, 1)
@@ -188,180 +183,19 @@ def events():
         pass
 
 
-def run_runner(arguments):
-    binary = shutil.which('ralphex')
-    if not binary:
-        raise RuntimeError('Install the native ralphex executable before using its PowerShell launch integration')
-    directory = shared.checkout(os.getcwd())
-    if not shared.repo_key(directory):
-        raise RuntimeError('Run ralphex from a Git checkout')
-    identity = uuid.uuid4().hex
-    runs = STATE / 'runs'
-    runs.mkdir(parents=True, exist_ok=True)
-    log_path = runs / (identity + '.log')
-    with log_path.open('wb') as log:
-        process = subprocess.Popen([binary, *arguments], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-        shared.atomic_json(runs / (identity + '.json'), {'identity': identity, 'worktree': directory, 'log': str(log_path),
-                                                       'pid': process.pid, 'time': time.time()})
-        try:
-            while data := process.stdout.read1(65536):
-                log.write(data)
-                log.flush()
-                sys.stdout.buffer.write(data)
-                sys.stdout.buffer.flush()
-            return process.wait()
-        except KeyboardInterrupt:
-            try:
-                process.wait(timeout=3)
-            except subprocess.TimeoutExpired:
-                process.terminate()
-                process.wait(timeout=5)
-            return 130
-
-
-def discover():
-    jobs = {}
-    for path in (STATE / 'runs').glob('*.json'):
-        try:
-            job = json.loads(path.read_text(encoding='utf-8'))
-            previous = jobs.get(job['worktree'])
-            if Path(job['log']).is_file() and (not previous or job['time'] > previous['time']):
-                jobs[job['worktree']] = job
-        except (OSError, ValueError, KeyError):
-            continue
-    return jobs
-
-
-def sync_logs(session, directory, rows, jobs):
-    roots = [(pane, shared.checkout(pane['pane_cwd']), shared.repo_key(pane['pane_cwd'])) for pane in rows
-             if not pane['is_plugin'] and not pane['is_floating'] and pane.get('pane_cwd')]
-    processes = None
-    for checkout, job in jobs.items():
-        repository = shared.repo_key(checkout)
-        matches = [(pane, root) for pane, root, key in roots if key and repository and canonical(key) == canonical(repository)]
-        if not matches:
-            continue
-        state = directory / (hashlib.sha256(canonical(checkout).encode()).hexdigest()[:24] + '.json')
-        previous = json.loads(state.read_text(encoding='utf-8')) if state.exists() else {}
-        running = False
-        marker = state.with_suffix('.viewer')
-        if marker.exists():
-            if processes is None:
-                processes = shared.processes()
-            try:
-                viewer = json.loads(marker.read_text(encoding='utf-8'))
-                running = (processes.get(viewer['pid'], {}).get('started') == viewer['started'] and
-                           any(not p['is_plugin'] and p['is_floating'] and p['id'] == viewer.get('pane') for p in rows))
-            except (ValueError, KeyError):
-                pass
-        opened = previous.get('opened_identity')
-        shared.atomic_json(state, {**job, 'opened_identity': job['identity'] if running else opened})
-        if running or opened == job['identity']:
-            continue
-        target, _ = max(matches, key=lambda pair: (canonical(pair[1]) == canonical(checkout), pair[0]['is_focused']))
-        action(session, 'new-pane', '--tab-id', str(target['tab_id']), '--floating', '--width', '80%', '--height', '60%',
-               '--name', shared.label(checkout) + ':logs', '--cwd', checkout, '--no-focus', '--close-on-exit', '--',
-               SHELL, '-NoLogo', '-NoExit', '-File', str(WRAPPER), 'follow', str(state))
-        shared.atomic_json(state, {**job, 'opened_identity': job['identity']})
-
-
-def follow(state):
-    path = Path(state)
-    marker = path.with_suffix('.viewer')
-    pane_id = int(os.environ['ZELLIJ_PANE_ID'])
-    session = os.environ['ZELLIJ_SESSION_NAME']
-    shared.atomic_json(marker, {'pid': os.getpid(), 'started': shared.processes()[os.getpid()]['started'], 'pane': pane_id})
-    checked = 0
-    failures = 0
-
-    def closed():
-        nonlocal checked, failures
-        if time.monotonic() - checked < 5:
-            return False
-        checked = time.monotonic()
-        try:
-            rows = json.loads(action(session, 'list-panes', '--json'))
-            if not isinstance(rows, list) or any('id' not in p or 'is_plugin' not in p for p in rows):
-                raise ValueError('Incomplete pane inspection')
-        except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired):
-            failures += 1
-            return failures >= 3
-        failures = 0
-        return not any(not p['is_plugin'] and p['id'] == pane_id for p in rows)
-
-    try:
-        shared.follow(state, open_log=open_shared_log, should_stop=closed)
-    finally:
-        try:
-            if json.loads(marker.read_text(encoding='utf-8')).get('pid') == os.getpid():
-                marker.unlink(missing_ok=True)
-        except (OSError, ValueError):
-            pass
-
-
-def open_shared_log(path):
-    """Allow a log producer to rename/delete the file while it is being followed."""
-    import ctypes
-    from ctypes import wintypes
-    kernel = ctypes.WinDLL('kernel32', use_last_error=True)
-    kernel.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p,
-                                  wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
-    kernel.CreateFileW.restype = wintypes.HANDLE
-    handle = kernel.CreateFileW(str(path), 0x80000000, 1 | 2 | 4, None, 3, 0x80, None)
-    if handle == ctypes.c_void_p(-1).value:
-        raise ctypes.WinError(ctypes.get_last_error())
-    return os.fdopen(msvcrt.open_osfhandle(handle, os.O_RDONLY | os.O_BINARY), 'rb')
-
-
-def watch(session):
-    directory = session_state(session)
-    with locked(directory / 'watch.lock', blocking=False) as acquired:
-        if not acquired:
-            return
-        os.environ.pop('ZELLIJ_PANE_ID', None)
-        failures = 0
-        while failures < 3:
-            try:
-                rows = panes(session)
-            except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired):
-                failures += 1
-            else:
-                failures = 0
-                try:
-                    sync_logs(session, directory, rows, discover())
-                except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
-                    print(f'Ralphex watcher: {error}', file=sys.stderr, flush=True)
-            time.sleep(float(os.environ.get('DOTFILES_ZELLIJ_POLL_SECONDS', '5')))
-
-
-def start(session):
-    directory = session_state(session)
-    with locked(directory / 'watch.lock', blocking=False) as acquired:
-        if not acquired:
-            return
-    with (directory / 'watcher.log').open('ab') as log:
-        subprocess.Popen([sys.executable, str(SCRIPT), 'watch', session], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                         stderr=log, creationflags=subprocess.CREATE_NO_WINDOW, close_fds=True)
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=('pick', 'monitor', 'processes', 'events', 'start', 'watch', 'follow', 'run-ralphex', 'prepare-resurrection'))
-    parser.add_argument('arguments', nargs=argparse.REMAINDER)
+    parser.add_argument('action', choices=('pick', 'monitor', 'processes', 'events', 'prepare-resurrection'))
+    parser.add_argument('session', nargs='?', default=os.environ.get('ZELLIJ_SESSION_NAME'))
     args = parser.parse_args()
     if args.action == 'processes':
         shared.monitor_loop()
     elif args.action == 'events':
         events()
-    elif args.action == 'run-ralphex':
-        return run_runner(args.arguments)
-    elif args.action == 'follow':
-        follow(args.arguments[0])
     else:
-        session = args.arguments[0] if args.arguments else os.environ.get('ZELLIJ_SESSION_NAME')
-        if not session:
+        if not args.session:
             raise RuntimeError('Run this helper inside Zellij')
-        {'pick': picker, 'monitor': monitor, 'start': start, 'watch': watch, 'prepare-resurrection': prepare_resurrection}[args.action](session)
+        {'pick': picker, 'monitor': monitor, 'prepare-resurrection': prepare_resurrection}[args.action](args.session)
     return 0
 
 

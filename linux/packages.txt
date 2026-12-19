@@ -16,7 +16,6 @@ htop
 iproute2
 jq
 less
-lsof
 openssl
 procps
 python3
