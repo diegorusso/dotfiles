@@ -38,6 +38,77 @@ bootstrap.ps1                native Windows dotfile installer and restore helper
 check.sh                     local static and isolated integration validation
 ```
 
+## Automatic updates from main
+
+Each machine checks the public `diegorusso/dotfiles` repository at login and
+every 15 minutes. A push to `main` runs [validation](.github/workflows/validate.yml)
+on Linux, macOS and Windows. The updater waits for a successful push run of
+that workflow for the exact tip of `main`. If validation is missing, pending
+or failed, the machine keeps its current files. A newer push supersedes the
+previous candidate. An offline machine retries on the next poll.
+
+The updater downloads that commit from GitHub over HTTPS, checks the archive
+revision, then previews and applies the platform bootstrap from a temporary
+directory. It needs no Git credentials, Git checkout or extra branch. You can
+keep developing in the checkout, including with uncommitted changes. Only push
+code you trust to run as your user on every enrolled machine.
+
+### Enable on each machine
+
+Start from an up-to-date checkout. Review existing settings once before enabling
+updates. Put machine-specific changes into `~/.config/extra`, `~/.config/extra.ps1`
+or [Git's local include](#git-configuration). Remove startup commands that
+write to managed files, including `git config --global`.
+
+On macOS or Linux, use Python 3.9+ with HTTPS support. Linux needs a running
+systemd user manager and `/usr/bin/python3`. On headless hosts the user timer
+runs while the user manager is active.
+
+```bash
+./bootstrap.sh --config-only --diff
+python3 update.py install
+```
+
+On Windows use PowerShell 7 and the Python installed by the package helper.
+
+```powershell
+.\bootstrap.ps1 -Diff
+. .\windows\workspace\python.ps1
+& (Find-DotfilesWorkspacePython) .\update.py install
+```
+
+The first install stops if existing managed files differ. Once you have
+reviewed the differences, append `--apply` to the **install** command to
+back them up and replace them with the validated configuration. This option
+only works before the first deployment. Re-run the install command without
+`--apply` to refresh the updater or its schedule after an interpreter change.
+
+Open a new shell for the `dotfiles` command. The per-user job is
+`it.diegor.dotfiles` in launchd, `dotfiles-update.timer` in systemd, or
+`Dotfiles update` in Windows Task Scheduler. Polling deploys configuration
+only. Packages, Homebrew, TPM, plugin installation and macOS defaults stay
+manual. Existing shells and multiplexers are never restarted.
+
+| Command | Effect |
+| --- | --- |
+| `dotfiles status` | Show the installed revision, latest poll, rollback backup, current main and local conflicts. |
+| `dotfiles update` | Check now, respecting pause and validation. |
+| `dotfiles pause` | Suspend updates on this machine. |
+| `dotfiles resume` | Re-enable polling and check immediately. |
+| `dotfiles rollback` | Restore the last configuration-changing backup offline and pause updates. |
+
+The updater stores hashes, the last poll result and one compressed snapshot
+for offline rollback under `~/.local/state/dotfiles/updates` or
+`%LOCALAPPDATA%\dotfiles\updates`. Bootstrap keeps its normal backups.
+If a managed file was edited locally, updates stop before replacement. Move
+the edits to an override or the repository and restore the installed version
+before retrying. The updater never commits local files or merges your work.
+
+A failed or interrupted apply pauses updates and leaves the previous
+revision recorded. Check `dotfiles status` and the bootstrap backup before
+using the platform restore command and `dotfiles resume`. Bootstrap journals
+individual changes, so an interrupted apply may leave a partial installation.
+
 ## Native Windows
 
 Windows uses PowerShell 7, Windows Terminal, and WinGet. Core packages include

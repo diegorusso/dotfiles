@@ -1,0 +1,63 @@
+name: Validate dotfiles
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.13'
+      - name: Install Linux test tools
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y tmux fzf jq shellcheck less
+      - name: Install macOS test tools
+        if: runner.os == 'macOS'
+        run: brew install bash tmux fzf jq shellcheck
+      - name: Install Neovim and Zellij
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP"
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            platform=macos-arm64
+            target=aarch64-apple-darwin
+            nvim_hash=65fb000099e47ca1b762584c484cc833f40e30851a0ec450d4174e16317c1f9b
+            zellij_hash=97ace8e179b98576debd963870424cf208e1ef4fc9bd6180e3c73ff1d798087d
+          else
+            platform=linux-x86_64
+            target=x86_64-unknown-linux-musl
+            nvim_hash=bce0f56eda1f1b1db6eee8f4133d7a38813ea07933837dd1777411ca384c6875
+            zellij_hash=1633211357c236053b51d1ae6415c23f7ff71aaae8e087315e499ceca1b17fa4
+          fi
+          curl -fsSL --retry 3 "https://github.com/neovim/neovim/releases/download/v0.12.5/nvim-$platform.tar.gz" -o nvim.tar.gz
+          curl -fsSL --retry 3 "https://github.com/zellij-org/zellij/releases/download/v0.46.1/zellij-$target.tar.gz" -o zellij.tar.gz
+          echo "$nvim_hash  nvim.tar.gz" | shasum -a 256 -c -
+          echo "$zellij_hash  zellij.tar.gz" | shasum -a 256 -c -
+          tar xzf nvim.tar.gz
+          tar xzf zellij.tar.gz -C "nvim-$platform/bin"
+          echo "$RUNNER_TEMP/nvim-$platform/bin" >> "$GITHUB_PATH"
+      - name: Exercise the updater offline
+        run: python -B -m unittest discover -s tests -p test_update.py -v
+      - name: Check Unix configuration
+        if: runner.os != 'Windows'
+        run: ./check.sh
+      - name: Check native Windows configuration
+        if: runner.os == 'Windows'
+        run: ./windows/check.ps1

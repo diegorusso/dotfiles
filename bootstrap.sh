@@ -4,11 +4,12 @@ set -euo pipefail
 
 usage() {
 	cat <<'EOF'
-Usage: ./bootstrap.sh [--dry-run | --apply] [-d | --diff]
+Usage: ./bootstrap.sh [--dry-run | --apply] [--config-only] [-d | --diff]
        ./bootstrap.sh --restore BACKUP [--dry-run | --apply] [-d | --diff]
 
 	--dry-run      Show the exact installation plan (the default).
 	--apply        Install missing Homebrew and back up/install tracked files.
+	--config-only  Skip Homebrew, TPM and AstroNvim plugin provisioning.
 	--restore PATH Preview or apply restoration from a managed backup.
 	-d, --diff     Show content and mode differences for changed managed dotfiles.
 	-h, --help     Show this help.
@@ -28,11 +29,13 @@ EOF
 mode=dry-run
 restore_source=
 show_diff=false
+config_only=false
 
 while (( $# > 0 )); do
 	case $1 in
 		--dry-run) mode=dry-run ;;
 		--apply) mode=apply ;;
+		--config-only) config_only=true ;;
 		-d|--diff) show_diff=true ;;
 		--restore)
 			if (( $# < 2 )) || [[ $2 == -* ]]; then
@@ -1489,7 +1492,7 @@ printf 'Platform: %s\nMode: %s\n' "$platform" "$mode"
 
 tpm_existing_path=
 tpm_install_required=false
-if tpm_existing_path=$(find_tpm_path); then
+if [[ $config_only == true ]] || tpm_existing_path=$(find_tpm_path); then
 	:
 elif [[ -e $tpm_destination || -L $tpm_destination ]]; then
 	printf 'Refusing to overwrite unusable TPM path: %s\n' \
@@ -1500,7 +1503,7 @@ else
 fi
 
 astronvim_install_required=false
-if [[ $astronvim_preinstall_supported == true ]] && \
+if [[ $config_only == false && $astronvim_preinstall_supported == true ]] && \
 	! astronvim_is_installed && astronvim_target_is_seedable; then
 	astronvim_install_required=true
 fi
@@ -1551,7 +1554,9 @@ stage_tree "$repo_dir/.config/nvim" "$scratch_root/nvim" 644 \
 cp "$repo_dir/astronvim-health.lua" "$scratch_root/astronvim-health.lua"
 chmod 644 "$scratch_root/astronvim-health.lua"
 
-setup_homebrew
+if [[ $config_only == false ]]; then
+	setup_homebrew
+fi
 
 if [[ $mode == apply && $tpm_install_required == true ]]; then
 	if ! command -v git >/dev/null 2>&1; then
@@ -1606,13 +1611,14 @@ if [[ $mode == apply ]]; then
 	backup_ready=false
 fi
 
-if [[ $tpm_install_required == true ]]; then
-	install_tpm
-else
-	printf 'UNCHANGED %s (TPM)\n' "$tpm_existing_path"
+if [[ $config_only == false ]]; then
+	if [[ $tpm_install_required == true ]]; then
+		install_tpm
+	else
+		printf 'UNCHANGED %s (TPM)\n' "$tpm_existing_path"
+	fi
+	install_astronvim
 fi
-
-install_astronvim
 
 install_target "$scratch_root/shell" \
 	"$HOME/.config/dotfiles/shell" '.config/dotfiles/shell'
@@ -1635,7 +1641,7 @@ install_target "$scratch_root/nvim" \
 if [[ $mode == dry-run ]]; then
 	printf '\nDry run only. Re-run with --apply to install this plan.\n'
 else
-	printf '\nInstallation complete. Run exec bash -l to load the dotfiles and activate Homebrew.\n'
+	printf '\nInstallation complete. Run exec bash -l to load the dotfiles.\n'
 	if [[ ${backup_ready:-false} == true ]]; then
 		printf 'Restore backup: %s\n' "$backup_root"
 		printf 'Restore preview: ./bootstrap.sh --restore "%s"\n' "$backup_root"

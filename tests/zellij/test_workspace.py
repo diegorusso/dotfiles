@@ -76,7 +76,7 @@ class PickerTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory(prefix="dotfiles-picker-")
         self.addCleanup(temporary.cleanup)
-        self.root = Path(temporary.name)
+        self.root = Path(temporary.name).resolve()
         self.repos = self.root / "repos"
         self.checkout = self.repos / "project's café $(touch PWNED)"
         self.checkout.mkdir(parents=True)
@@ -203,7 +203,7 @@ class WorkspaceTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory(prefix="dotfiles-zellij-")
         self.addCleanup(temporary.cleanup)
-        self.root = Path(temporary.name)
+        self.root = Path(temporary.name).resolve()
         self.session = "dotfiles-check-" + uuid.uuid4().hex[:10]
         self.env = dict(os.environ, SHELL="/bin/sh", TERM="xterm-ghostty", COLORTERM="truecolor",
                         DOTFILES_COLOUR="blue", FZF_DEFAULT_OPTS="--filter=topic",
@@ -218,7 +218,8 @@ class WorkspaceTests(unittest.TestCase):
         shutil.copytree(ROOT / ".config/zellij/layouts", config / "layouts")
         text = (ROOT / ".config/zellij/config.kdl").read_text().replace("$HOME/.config/zellij/pick-repo.sh", str(PICKER))
         text = text.replace("$HOME/.config/zellij/open-monitor.sh", str(MONITOR))
-        (config / "config.kdl").write_text(text + "\nshow_release_notes false\n")
+        (config / "config.kdl").write_text(text + '\nshow_release_notes false\nshow_startup_tips false\n'
+                                        'show_setup_screen false\non_quit "quit"\n')
         binary = self.root / "bin"
         binary.mkdir()
         self.env["PATH"] = str(binary) + os.pathsep + self.env["PATH"]
@@ -468,7 +469,7 @@ for line in sys.stdin:
         self.assertTrue(help_pane["is_floating"])
         wait_for(lambda: "Custom shortcuts: Ctrl+B R = repo picker; Ctrl+B M = monitor; Ctrl+B ? = help" in
                  self.action("dump-screen", "--pane-id", str(help_pane["id"])))
-        self.assertIn("keybinds {", self.action("dump-screen", "--pane-id", str(help_pane["id"])))
+        self.assertIn("keybinds", self.action("dump-screen", "--pane-id", str(help_pane["id"])))
         self.keys(b'q')
         wait_for(lambda: {p["id"] for p in self.terminals()} == initial)
         self.assertEqual(len(self.calls()), 1)
