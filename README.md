@@ -41,7 +41,7 @@ check.sh                     local static and isolated integration validation
 ## Automatic updates from main
 
 Each machine checks the public `diegorusso/dotfiles` repository at login and
-every 15 minutes. A push to `main` runs [validation](.github/workflows/validate.yml)
+every 30 minutes. A push to `main` runs [validation](.github/workflows/validate.yml)
 on Linux, macOS and Windows. The updater waits for a successful push run of
 that workflow for the exact tip of `main`. If validation is missing, pending
 or failed, the machine keeps its current files. A newer push supersedes the

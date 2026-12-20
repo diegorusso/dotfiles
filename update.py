@@ -237,7 +237,7 @@ def register():
         plist = HOME / "Library/LaunchAgents" / f"{LABEL}.plist"
         plist.parent.mkdir(parents=True, exist_ok=True)
         plist.write_bytes(plistlib.dumps({
-            "Label": LABEL, "RunAtLoad": True, "StartInterval": 900,
+            "Label": LABEL, "RunAtLoad": True, "StartInterval": 1800,
             "ProgramArguments": [shutil.which("python3") or sys.executable, "-I", str(COMMAND), "poll"],
         }))
         domain = f"gui/{os.getuid()}"
@@ -249,7 +249,7 @@ def register():
         (units / "dotfiles-update.service").write_text(
             "[Service]\nType=oneshot\nExecStart=/usr/bin/python3 -I %h/.local/bin/dotfiles poll\n")
         (units / "dotfiles-update.timer").write_text(
-            "[Timer]\nOnStartupSec=1min\nOnUnitActiveSec=15min\n"
+            "[Timer]\nOnStartupSec=1min\nOnUnitActiveSec=30min\n"
             "[Install]\nWantedBy=timers.target\n")
         subprocess.run(["systemctl", "--user", "daemon-reload"], check=True)
         subprocess.run(["systemctl", "--user", "enable", "--now", "dotfiles-update.timer"], check=True)
@@ -270,7 +270,7 @@ def install():
     (STATE / "command").write_text(str(COMMAND), encoding="utf-8")
     register()
     (STATE / "registered").touch()
-    print(f"Installed {COMMAND}. Polling main every 15 minutes.")
+    print(f"Installed {COMMAND}. Polling main every 30 minutes.")
 
 
 def run(action, accept=False):
